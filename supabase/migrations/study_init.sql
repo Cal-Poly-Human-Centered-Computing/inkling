@@ -69,7 +69,7 @@ create table public.llm_calls
     model            text,
     request          jsonb, -- prompt / annotation text (image bytes go in Storage, not here)
     response         jsonb,
-    image_path       text,  -- path inside the private llm-images bucket
+    image_path       text,  -- path inside the private canvas-images bucket
     image_sha256     text,  -- hash of the exact bytes sent to the model
     image_media_type text,  -- e.g. image/png
     latency_ms       int,
