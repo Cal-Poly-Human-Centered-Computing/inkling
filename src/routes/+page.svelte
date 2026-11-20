@@ -5,12 +5,36 @@
   import { observations as observationsStore } from '$lib/stores/observations';
   import { getColumnSchema, readCurrentDataset } from '$lib/utils/datasetStore';
   import DatasetToolbar from '$lib/components/DatasetToolbar.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
+  import { page } from '$app/state';
+  import { TASKS, type Modality, type TaskId } from '$lib/study/config';
+  import { createStudyTelemetry } from '$lib/study/telemetry';
+  import { createStudyTaskRunner, type StudyTaskParticipant } from '$lib/study/taskRunner';
+  import { createStudyHooks } from '$lib/study/hooks';
+  import StudyTaskHeader from '$lib/study/StudyTaskHeader.svelte';
+
+  const studyParticipant = (
+    page.data as {
+      participant?: StudyTaskParticipant;
+    }
+  ).participant;
+
+  const telemetry = studyParticipant ? createStudyTelemetry() : null;
+  let taskIndex = 0;
+  let taskId: TaskId = TASKS[0];
+  let taskKey = 0;
+  let taskStarted = false;
+  let canvasHasObjects = false;
+  let studyMode = !!studyParticipant;
+  let modalities: Modality[] = ['code', 'sketch', 'nl'];
+  let canSketch = studyMode ? modalities.includes('sketch') : true;
+  let canNl = studyMode ? modalities.includes('nl') : true;
 
   /** Apply needs a dataset, since the model is given its column names. */
   let hasDataset = false;
   // localStorage is only in the browser, so read after mount
   onMount(() => (hasDataset = readCurrentDataset() !== null));
+  onDestroy(() => studyHooks?.dispose());
 
   let uploadedFile: File | null = null;
   let canvasViewRef: any = null;
@@ -22,6 +46,62 @@
   let historyIndex = -1;
 
   let message = '';
+  let nlPrompts: string[] = [];
+
+  function resetStudyState() {
+    try {
+      localStorage.removeItem('app:editor:spec');
+      localStorage.removeItem('app:editor:canvas');
+    } catch {
+      // Study reset is best-effort.
+    }
+    codeStore.set('');
+    observationsStore.set(null);
+    nlPrompts = [];
+    canvasHasObjects = false;
+    historyStacks = [];
+    historyIndex = -1;
+  }
+
+  function studyState() {
+    return {
+      code: get(codeStore),
+      canvas: canvasViewRef?.getStudyState?.() ?? { objects: [] },
+      nl: [...nlPrompts]
+    };
+  }
+
+  const studyHooks =
+    studyParticipant && telemetry
+      ? createStudyHooks({
+          telemetry,
+          getTaskId: () => taskId,
+          onNlSubmit: (text) => {
+            nlPrompts = [...nlPrompts, text];
+          }
+        })
+      : null;
+
+  const studyTask =
+    studyParticipant && telemetry
+      ? createStudyTaskRunner({
+          participant: studyParticipant,
+          telemetry,
+          getState: studyState,
+          resetState: resetStudyState,
+          onStateChange: (state) => {
+            taskIndex = state.taskIndex;
+            taskId = state.taskId;
+            taskKey = state.taskKey;
+            taskStarted = state.taskStarted;
+            modalities = state.modalities;
+            canSketch = state.canSketch;
+            canNl = state.canNl;
+          }
+        })
+      : null;
+
+  const taskCount = studyTask?.taskCount ?? 0;
 
   function textInputIsActive() {
     return message.trim().length > 0;
@@ -78,6 +158,11 @@
 
     // Read the chat text before any await: the chat box clears itself right after dispatching Enter
     const chatMessage = message.trim() || null;
+    const llmCallId =
+      studyMode && typeof crypto !== 'undefined' ? crypto.randomUUID() : null;
+    if (studyMode && chatMessage) {
+      studyHooks?.nlSubmit(chatMessage, llmCallId);
+    }
 
     try {
       // Export the canvas only if something has been drawn on it
@@ -128,7 +213,9 @@
       };
       const resp = await fetch('/api/apply-changes', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: studyMode
+          ? { 'Content-Type': 'application/json', 'X-Study-Task-Id': taskId }
+          : { 'Content-Type': 'application/json' },
         body: JSON.stringify(bodyPayload)
       });
 
@@ -152,6 +239,9 @@
         console.warn('Returned spec has errors:', jsonResp.errors);
       }
       message = '';
+      if (studyMode) {
+        studyHooks?.llmApplied(resultText, llmCallId);
+      }
 
       //       const resultText = `{
       //   "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
@@ -199,6 +289,7 @@
         // wait a tick for Svelte/Vega to pick up the new spec and render
         await new Promise((resolve) => setTimeout(resolve, 100));
         canvasViewRef.applyChanges();
+        if (studyMode) canvasHasObjects = false;
       } catch (err) {
         console.warn('Failed to clear canvas overlays after applying changes', err);
       }
@@ -224,13 +315,34 @@
     showRollbackConfirmationModal = false;
     codeEditorRef.rollbackChanges();
     canvasViewRef.rollbackChanges();
+    if (studyMode) {
+      setTimeout(() => {
+        canvasHasObjects = canvasViewRef?.hasCanvasObjects?.() ?? false;
+      }, 0);
+    }
   }
 </script>
 
-<div
-  class="container is-fluid"
-  style="height:100vh; padding:1rem; background-color: var(--color-bg)"
->
+{#if studyMode}
+  <StudyTaskHeader
+    {taskIndex}
+    {taskCount}
+    {taskId}
+    group={studyParticipant!.study_group}
+    {modalities}
+    {taskStarted}
+    {applying}
+    onStart={() => void studyTask?.begin()}
+    onFinish={() => void studyTask?.finish()}
+  />
+{/if}
+
+{#if !studyMode || taskStarted}
+  {#key taskKey}
+    <div
+      class="container is-fluid"
+      style="height:100vh; padding:1rem; background-color: var(--color-bg)"
+    >
   <div class="columns" style="height:100%;">
     <div class="column is-half" style="display:flex; flex-direction:column; padding-right:0.5rem;">
       <div style="flex: 0 0 auto; height: 3rem;">
@@ -239,17 +351,28 @@
 
       <!-- Code editor area -->
       <div style="flex:1 1 auto; min-height:0;">
-        <CodeEditor bind:this={codeEditorRef} on:upload={handleUpload} />
+        <CodeEditor
+          bind:this={codeEditorRef}
+          on:upload={handleUpload}
+          onStudyCodeChange={studyMode ? studyHooks?.codeEdit : undefined}
+        />
       </div>
 
       <!-- Chatbox pinned to bottom -->
       <div style="flex:0 0 auto; margin-top:0.5rem;">
-        <ChatBox
-          bind:message
-          sending={applying}
-          canSend={hasDataset}
-          on:send={handleApplyChanges}
-        />
+        {#if canNl}
+          <ChatBox
+            bind:message
+            sending={applying}
+            canSend={hasDataset}
+            onStudySubmit={studyMode
+              ? (text) => {
+                  message = text;
+                }
+              : undefined}
+            on:send={handleApplyChanges}
+          />
+        {/if}
       </div>
     </div>
 
@@ -267,12 +390,44 @@
       </div>
 
       <!-- Canvas / visualization area -->
-      <div style="flex:1 1 auto; min-height:0;">
-        <CanvasView bind:this={canvasViewRef} bind:historyIndex bind:historyStacks {applying} />
-      </div>
+      {#if canSketch}
+        <div style="flex:1 1 auto; min-height:0;">
+          <CanvasView
+            bind:this={canvasViewRef}
+            bind:historyIndex
+            bind:historyStacks
+            {applying}
+            onStudyStroke={studyMode
+              ? (type, stroke) => {
+                  if (type === 'add') {
+                    canvasHasObjects = true;
+                  } else {
+                    setTimeout(() => {
+                      canvasHasObjects = canvasViewRef?.hasCanvasObjects?.() ?? false;
+                    }, 0);
+                  }
+                  studyHooks?.stroke(type, stroke);
+                }
+              : undefined}
+            onStudyHistory={studyMode
+              ? (type, targetSeq) => {
+                  setTimeout(() => {
+                    canvasHasObjects = canvasViewRef?.hasCanvasObjects?.() ?? false;
+                  }, 0);
+                  studyHooks?.history(type, targetSeq);
+                }
+              : undefined}
+            onStudyTool={studyMode
+              ? (tool) => studyHooks?.tool(tool)
+              : undefined}
+          />
+        </div>
+      {/if}
     </div>
   </div>
 </div>
+  {/key}
+{/if}
 
 <!--Rollback confirmation modal-->
 {#if showRollbackConfirmationModal}

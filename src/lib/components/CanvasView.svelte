@@ -24,6 +24,11 @@
   let colorPickerOpen = false;
 
   export let applying: boolean = false;
+  export let onStudyStroke: ((type: 'add' | 'delete', stroke: unknown) => void) | undefined =
+    undefined;
+  export let onStudyHistory:
+    ((type: 'undo' | 'redo', targetSeq: number | null) => void) | undefined = undefined;
+  export let onStudyTool: ((tool: string) => void) | undefined = undefined;
 
   // brush settings
   let brushColor: string;
@@ -62,6 +67,8 @@
 
   function handleSelectTool(e: CustomEvent) {
     selectedTool = e.detail;
+    // STUDY HOOK
+    onStudyTool?.(selectedTool);
     updateToolMode();
     fabricNavigation?.setHandMode(selectedTool === 'hand');
   }
@@ -88,6 +95,8 @@
 
   function deleteSelectedObject() {
     fabricCanvas.getActiveObjects().forEach((object: any) => {
+      // STUDY HOOK
+      onStudyStroke?.('delete', object.toObject?.() ?? object);
       fabricCanvas.remove(object);
     });
     fabricCanvas.discardActiveObject();
@@ -339,6 +348,14 @@
     return snap;
   }
 
+  export function getStudyState() {
+    try {
+      return JSON.parse(serializeCanvas());
+    } catch {
+      return { objects: [] };
+    }
+  }
+
   /** Adds the current marks to the undo history, and saves them so they survive leaving the page. */
   function snapshot() {
     const snap = serializeCanvas();
@@ -352,12 +369,16 @@
   export function undo() {
     if (historyIndex <= 0) return;
     historyIndex--;
+    // STUDY HOOK
+    onStudyHistory?.('undo', historyIndex);
     restore(currentHistoryStack[historyIndex]);
   }
 
   export function redo() {
     if (historyIndex >= currentHistoryStack.length - 1) return;
     historyIndex++;
+    // STUDY HOOK
+    onStudyHistory?.('redo', historyIndex);
     restore(currentHistoryStack[historyIndex]);
   }
 
@@ -576,7 +597,11 @@
 
     // snapshot whenever something is added or changed
     fabricCanvas.on('object:modified', snapshot);
-    fabricCanvas.on('path:created', snapshot);
+    fabricCanvas.on('path:created', (event: any) => {
+      // STUDY HOOK
+      onStudyStroke?.('add', event.path?.toObject?.() ?? event.path ?? null);
+      snapshot();
+    });
     // typed text is only snapshotted when editing ends; save it as it's typed, so leaving the page or reloading
     // mid-edit keeps it (without adding an undo step per keystroke)
     fabricCanvas.on('text:changed', () => saveCanvas(serializeCanvas()));

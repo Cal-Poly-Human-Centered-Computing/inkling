@@ -1,0 +1,172 @@
+import { onDestroy } from 'svelte';
+import type { TaskId } from './config';
+import { devCheckReplay, type ReplayState } from './replay';
+
+export type StudyEvent =
+  | {
+      event_type: 'code_edit';
+      payload: { changes: unknown; source: 'user' | 'llm'; code?: string };
+    }
+  | { event_type: 'stroke_add'; payload: { stroke: unknown } }
+  | { event_type: 'stroke_delete'; payload: { stroke: unknown } }
+  | { event_type: 'nl_submit'; payload: { text: string; llm_call_id: string | null } }
+  | {
+      event_type: 'llm_result_applied';
+      payload: { changes: unknown; llm_call_id: string | null; source: 'llm' };
+    }
+  | { event_type: 'undo' | 'redo'; payload: { target_seq: number | null } }
+  | { event_type: 'tool_switch'; payload: { tool: string } }
+  | { event_type: 'task_start'; payload: { group: string; allowed_modalities: string[] } }
+  | { event_type: 'task_end'; payload: { reason: 'finish' } };
+
+type PendingEvent = StudyEvent & { seq: number; client_ts: string };
+
+const FLUSH_MS = 2000;
+const MAX_BATCH = 200;
+
+export function createStudyTelemetry() {
+  let activeTask: TaskId | null = null;
+  let nextSeq = 1;
+  let queue: PendingEvent[] = [];
+  let flushTimer: ReturnType<typeof setTimeout> | null = null;
+  let flushPromise: Promise<void> | null = null;
+  let resumePromise = Promise.resolve();
+  let startState: ReplayState | null = null;
+  let taskEvents: Array<{ event_type: string; payload: unknown }> = [];
+
+  function isActive(taskId: TaskId) {
+    return activeTask === taskId;
+  }
+
+  async function resume(taskId: TaskId) {
+    try {
+      const response = await fetch('/api/study/events', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ task_id: taskId, events: [] })
+      });
+      if (!response.ok) return;
+      const result = (await response.json()) as { highest_seq?: number | null };
+      nextSeq = Math.max(1, (result.highest_seq ?? 0) + 1);
+    } catch {
+      // The first real event remains queued if the resume probe fails.
+    }
+  }
+
+  function scheduleFlush() {
+    if (flushTimer !== null) return;
+    flushTimer = setTimeout(() => {
+      flushTimer = null;
+      void flush();
+    }, FLUSH_MS);
+  }
+
+  async function flush() {
+    if (flushPromise || !activeTask || queue.length === 0) return flushPromise ?? Promise.resolve();
+    const taskId = activeTask;
+    const batch = queue.slice(0, MAX_BATCH);
+    flushPromise = (async () => {
+      try {
+        const response = await fetch('/api/study/events', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ task_id: taskId, events: batch }),
+          keepalive: true
+        });
+        if (!response.ok) return;
+        const result = (await response.json()) as { highest_seq?: number | null };
+        queue = queue.slice(batch.length);
+        nextSeq = Math.max(nextSeq, (result.highest_seq ?? 0) + 1);
+        if (queue.length) void flush();
+      } catch {
+        // Keep the batch and retry on the next timer/page lifecycle event.
+      } finally {
+        flushPromise = null;
+      }
+    })();
+    return flushPromise;
+  }
+
+  function logEvent(taskId: TaskId, event: StudyEvent) {
+    if (!isActive(taskId)) return;
+    taskEvents.push(event);
+    queue.push({ ...event, seq: nextSeq++, client_ts: new Date().toISOString() });
+    if (queue.length >= MAX_BATCH) void flush();
+    else scheduleFlush();
+  }
+
+  async function startTask(
+    taskId: TaskId,
+    state: unknown,
+    group: string,
+    allowedModalities: string[]
+  ) {
+    await flush();
+    activeTask = taskId;
+    nextSeq = 1;
+    queue = [];
+    startState = state as ReplayState;
+    taskEvents = [];
+    resumePromise = resume(taskId);
+    await resumePromise;
+    logEvent(taskId, {
+      event_type: 'task_start',
+      payload: { group, allowed_modalities: allowedModalities }
+    });
+    try {
+      await fetch('/api/study/snapshots', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          task_id: taskId,
+          seq: 0,
+          reason: 'start',
+          client_ts: new Date().toISOString(),
+          state
+        }),
+        keepalive: true
+      });
+    } catch {
+      // Snapshot delivery is best-effort.
+    }
+  }
+
+  async function finishTask(taskId: TaskId, state: unknown) {
+    if (!isActive(taskId)) return;
+    logEvent(taskId, { event_type: 'task_end', payload: { reason: 'finish' } });
+    if (startState) devCheckReplay(startState, taskEvents, state as ReplayState);
+    await flush();
+    try {
+      await fetch('/api/study/snapshots', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          task_id: taskId,
+          seq: Math.max(0, nextSeq - 1),
+          reason: 'end',
+          client_ts: new Date().toISOString(),
+          state
+        }),
+        keepalive: true
+      });
+    } catch {
+      // Snapshot delivery is best-effort.
+    }
+    activeTask = null;
+  }
+
+  function handleLifecycleFlush() {
+    void flush();
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('visibilitychange', handleLifecycleFlush);
+    window.addEventListener('pagehide', handleLifecycleFlush);
+    onDestroy(() => {
+      window.removeEventListener('visibilitychange', handleLifecycleFlush);
+      window.removeEventListener('pagehide', handleLifecycleFlush);
+    });
+  }
+
+  return { logEvent, startTask, finishTask, flush, isActive };
+}

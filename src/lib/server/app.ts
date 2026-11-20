@@ -2,6 +2,7 @@ import { env } from '$env/dynamic/private';
 import { dev } from '$app/environment';
 import path from 'node:path';
 import { createLLM } from './prompting';
+import { createStudyCallObserver } from './study/llm';
 import { createPipelines, type Pipelines } from './pipeline';
 import { recordRequest, type RequestKind } from './record';
 
@@ -16,7 +17,9 @@ const pipelines = createPipelines(
   createLLM({
     apiKey: CLAUDE_API_KEY,
     workspaceId: ANTHROPIC_WORKSPACE_ID,
-    model: CLAUDE_MODEL
+    model: CLAUDE_MODEL,
+    // STUDY HOOK
+    onCall: createStudyCallObserver()
   })
 );
 

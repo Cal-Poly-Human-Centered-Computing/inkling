@@ -11,10 +11,21 @@
   const redirectTarget = page.url.searchParams.get('redirect')?.startsWith('/')
     ? page.url.searchParams.get('redirect')
     : '/';
+  const redirectUrl = new URL(redirectTarget ?? '/', page.url.origin);
+  const studyMode =
+    page.url.searchParams.get('study') === '1' || redirectUrl.searchParams.get('study') === '1';
+  const studyCode = page.url.searchParams.get('code') ?? redirectUrl.searchParams.get('code') ?? '';
 
   onMount(() => {
     if (page.data.user) {
-      window.location.replace('/');
+      // STUDY HOOK
+      if (studyMode) {
+        window.location.replace(
+          `/study/start${studyCode ? `?code=${encodeURIComponent(studyCode)}` : ''}`
+        );
+      } else {
+        window.location.replace('/');
+      }
     }
   });
 
@@ -25,7 +36,9 @@
     const { error } = await supabase.auth.signInWithOtp({
       email: email.trim(),
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirectTarget ?? '/')}`
+        emailRedirectTo: studyMode
+          ? `${window.location.origin}/auth/study-callback?next=%2Fstudy%2Fstart&study_code=${encodeURIComponent(studyCode)}`
+          : `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirectTarget ?? '/')}`
       }
     });
 
@@ -53,6 +66,9 @@
           <p class="mb-4">
             We sent a link to <strong>{submittedEmail}</strong>. Check your inbox to continue.
           </p>
+          {#if studyMode}
+            <p class="mb-4">Open the link in the email in this same browser.</p>
+          {/if}
           <button
             class="button is-light is-fullwidth"
             type="button"

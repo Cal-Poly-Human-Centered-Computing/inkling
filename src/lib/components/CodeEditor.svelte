@@ -16,6 +16,8 @@
   import '../../app.css';
 
   const dispatch = createEventDispatcher();
+  export let onStudyCodeChange:
+    ((changes: unknown, source: 'user' | 'llm', code: string) => void) | undefined = undefined;
   let editorContainer: HTMLDivElement | null = null;
   let editorMounted = false;
   let monaco: typeof Monaco | null = null;
@@ -348,6 +350,8 @@
 
     editorView.onDidChangeModelContent((e: Monaco.editor.IModelContentChangedEvent) => {
       codeStore.set(editorModel?.getValue() ?? '');
+      // STUDY HOOK
+      onStudyCodeChange?.(e.changes, ignoreModelChange ? 'llm' : 'user', get(codeStore));
       updateReadonlyDecorations();
       // clear server-change highlights when the user edits locally (unless the change was programmatic)
       if (!ignoreModelChange && editorModel) {
