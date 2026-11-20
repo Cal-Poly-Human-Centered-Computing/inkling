@@ -27,6 +27,15 @@ root app component, which reads the study participant from `page.data`. It uses 
    server.
 5. On finish, sends the final event, flushes telemetry, writes the `end`
    snapshot, and calls progress `complete`.
+   Finishing a task immediately resets and starts the next task; there is no
+   intermediate Start/Next screen.
+
+On `/study` load, server progress is read from `public.progress` using the
+migration's `participant_id`, `step`, `started_at`, and `completed_at` fields.
+The earliest task in `task_order` with a `task:<task-id>` row and no
+`completed_at` is resumed automatically. If every configured task has a
+completed progress row, `/study` shows a completed-study screen with a link to
+the regular app.
 
 The study apply request preserves the existing JSON body and adds only
 `X-Study-Task-Id`.

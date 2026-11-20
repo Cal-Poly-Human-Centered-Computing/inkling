@@ -5,8 +5,9 @@
   import { observations as observationsStore } from '$lib/stores/observations';
   import { getColumnSchema, readCurrentDataset } from '$lib/utils/datasetStore';
   import DatasetToolbar from '$lib/components/DatasetToolbar.svelte';
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, tick } from 'svelte';
   import { page } from '$app/state';
+  import { resolve } from '$app/paths';
   import { TASKS, type Modality, type TaskId } from '$lib/study/config';
   import { createStudyTelemetry } from '$lib/study/telemetry';
   import { createStudyTaskRunner, type StudyTaskParticipant } from '$lib/study/taskRunner';
@@ -16,15 +17,22 @@
   const studyParticipant = (
     page.data as {
       participant?: StudyTaskParticipant;
+      resumeTaskId?: TaskId | null;
+      studyComplete?: boolean;
     }
   ).participant;
+  const resumeTaskId = (
+    page.data as { resumeTaskId?: TaskId | null }
+  ).resumeTaskId;
+  let studyComplete = (
+    page.data as { studyComplete?: boolean }
+  ).studyComplete ?? false;
 
   const telemetry = studyParticipant ? createStudyTelemetry() : null;
   let taskIndex = 0;
   let taskId: TaskId = TASKS[0];
   let taskKey = 0;
   let taskStarted = false;
-  let canvasHasObjects = false;
   let studyMode = !!studyParticipant;
   let modalities: Modality[] = ['code', 'sketch', 'nl'];
   let canSketch = studyMode ? modalities.includes('sketch') : true;
@@ -33,7 +41,13 @@
   /** Apply needs a dataset, since the model is given its column names. */
   let hasDataset = false;
   // localStorage is only in the browser, so read after mount
-  onMount(() => (hasDataset = readCurrentDataset() !== null));
+  onMount(async () => {
+    hasDataset = readCurrentDataset() !== null;
+    if (studyTask && resumeTaskId && !studyComplete) {
+      await tick();
+      await studyTask.resume();
+    }
+  });
   onDestroy(() => studyHooks?.dispose());
 
   let uploadedFile: File | null = null;
@@ -58,7 +72,6 @@
     codeStore.set('');
     observationsStore.set(null);
     nlPrompts = [];
-    canvasHasObjects = false;
     historyStacks = [];
     historyIndex = -1;
   }
@@ -89,6 +102,8 @@
           telemetry,
           getState: studyState,
           resetState: resetStudyState,
+          resumeTaskId,
+          completed: studyComplete,
           onStateChange: (state) => {
             taskIndex = state.taskIndex;
             taskId = state.taskId;
@@ -97,6 +112,7 @@
             modalities = state.modalities;
             canSketch = state.canSketch;
             canNl = state.canNl;
+            studyComplete = state.completed;
           }
         })
       : null;
@@ -289,7 +305,6 @@
         // wait a tick for Svelte/Vega to pick up the new spec and render
         await new Promise((resolve) => setTimeout(resolve, 100));
         canvasViewRef.applyChanges();
-        if (studyMode) canvasHasObjects = false;
       } catch (err) {
         console.warn('Failed to clear canvas overlays after applying changes', err);
       }
@@ -316,14 +331,19 @@
     codeEditorRef.rollbackChanges();
     canvasViewRef.rollbackChanges();
     if (studyMode) {
-      setTimeout(() => {
-        canvasHasObjects = canvasViewRef?.hasCanvasObjects?.() ?? false;
-      }, 0);
     }
   }
 </script>
 
-{#if studyMode}
+{#if studyMode && studyComplete}
+  <main class="study-complete">
+    <div class="box">
+      <h1 class="title">You completed the study</h1>
+      <p class="mb-4">Thank you for participating.</p>
+      <a class="button is-primary" href={resolve('/')}>Go to regular app</a>
+    </div>
+  </main>
+{:else if studyMode}
   <StudyTaskHeader
     {taskIndex}
     {taskCount}
@@ -337,7 +357,7 @@
   />
 {/if}
 
-{#if !studyMode || taskStarted}
+{#if !studyComplete && (!studyMode || taskStarted)}
   {#key taskKey}
     <div
       class="container is-fluid"
@@ -399,21 +419,11 @@
             {applying}
             onStudyStroke={studyMode
               ? (type, stroke) => {
-                  if (type === 'add') {
-                    canvasHasObjects = true;
-                  } else {
-                    setTimeout(() => {
-                      canvasHasObjects = canvasViewRef?.hasCanvasObjects?.() ?? false;
-                    }, 0);
-                  }
                   studyHooks?.stroke(type, stroke);
                 }
               : undefined}
             onStudyHistory={studyMode
               ? (type, targetSeq) => {
-                  setTimeout(() => {
-                    canvasHasObjects = canvasViewRef?.hasCanvasObjects?.() ?? false;
-                  }, 0);
                   studyHooks?.history(type, targetSeq);
                 }
               : undefined}
@@ -457,6 +467,12 @@
 <style>
   :global(html, body) {
     height: 100%;
+  }
+  .study-complete {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    background: var(--color-bg);
   }
   :global(.column) {
     /* ensure columns take full height */

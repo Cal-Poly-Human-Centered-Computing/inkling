@@ -14,6 +14,7 @@ export type StudyTaskState = {
   modalities: Modality[];
   canSketch: boolean;
   canNl: boolean;
+  completed: boolean;
 };
 
 type TaskTelemetry = ReturnType<typeof createStudyTelemetry>;
@@ -24,13 +25,19 @@ export function createStudyTaskRunner(options: {
   getState: () => unknown;
   resetState: () => void;
   onStateChange: (state: StudyTaskState) => void;
+  resumeTaskId?: TaskId | null;
+  completed?: boolean;
 }) {
   const tasks = options.participant.task_order.filter((task) => TASKS.includes(task));
+  const resumeIndex = options.resumeTaskId
+    ? tasks.findIndex((task) => task === options.resumeTaskId)
+    : -1;
   const state: StudyTaskState = {
-    taskIndex: 0,
-    taskId: tasks[0] ?? TASKS[0],
+    taskIndex: resumeIndex >= 0 ? resumeIndex : 0,
+    taskId: resumeIndex >= 0 ? tasks[resumeIndex] : (tasks[0] ?? TASKS[0]),
     taskKey: 0,
-    taskStarted: false,
+    taskStarted: resumeIndex >= 0,
+    completed: options.completed ?? false,
     modalities: allowedModalities(tasks[0] ?? TASKS[0], options.participant.study_group),
     canSketch: true,
     canNl: true
@@ -50,8 +57,34 @@ export function createStudyTaskRunner(options: {
   publish();
 
   async function begin() {
+    await beginCurrentTask();
+  }
+
+  async function beginCurrentTask() {
     options.resetState();
     state.taskStarted = true;
+    state.taskKey += 1;
+    publish();
+    await options.telemetry.startTask(
+      state.taskId,
+      options.getState(),
+      options.participant.study_group,
+      [...state.modalities]
+    );
+    try {
+      await fetch('/api/study/progress', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ step: `task:${state.taskId}`, action: 'start' })
+      });
+    } catch {
+      // Progress is best-effort.
+    }
+  }
+
+  async function resume() {
+    if (!options.resumeTaskId || state.completed) return;
+    options.resetState();
     state.taskKey += 1;
     publish();
     await options.telemetry.startTask(
@@ -85,14 +118,17 @@ export function createStudyTaskRunner(options: {
     if (state.taskIndex < tasks.length - 1) {
       state.taskIndex += 1;
       state.taskId = tasks[state.taskIndex];
+      await beginCurrentTask();
+    } else {
+      state.completed = true;
       state.taskStarted = false;
-      state.taskKey += 1;
       publish();
     }
   }
 
   return {
     begin,
+    resume,
     finish,
     get state() {
       return state;
