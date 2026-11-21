@@ -12,7 +12,6 @@
   import { createStudyTelemetry } from '$lib/study/telemetry';
   import { createStudyTaskRunner, type StudyTaskParticipant } from '$lib/study/taskRunner';
   import { createStudyHooks } from '$lib/study/hooks';
-  import StudyTaskHeader from '$lib/study/StudyTaskHeader.svelte';
 
   const studyParticipant = (
     page.data as {
@@ -21,12 +20,8 @@
       studyComplete?: boolean;
     }
   ).participant;
-  const resumeTaskId = (
-    page.data as { resumeTaskId?: TaskId | null }
-  ).resumeTaskId;
-  let studyComplete = (
-    page.data as { studyComplete?: boolean }
-  ).studyComplete ?? false;
+  const resumeTaskId = (page.data as { resumeTaskId?: TaskId | null }).resumeTaskId;
+  let studyComplete = (page.data as { studyComplete?: boolean }).studyComplete ?? false;
 
   const telemetry = studyParticipant ? createStudyTelemetry() : null;
   let taskIndex = 0;
@@ -43,9 +38,10 @@
   // localStorage is only in the browser, so read after mount
   onMount(async () => {
     hasDataset = readCurrentDataset() !== null;
-    if (studyTask && resumeTaskId && !studyComplete) {
+    if (studyTask && !studyComplete) {
       await tick();
-      await studyTask.resume();
+      if (resumeTaskId) await studyTask.resume();
+      else await studyTask.begin();
     }
   });
   onDestroy(() => studyHooks?.dispose());
@@ -174,8 +170,7 @@
 
     // Read the chat text before any await: the chat box clears itself right after dispatching Enter
     const chatMessage = message.trim() || null;
-    const llmCallId =
-      studyMode && typeof crypto !== 'undefined' ? crypto.randomUUID() : null;
+    const llmCallId = studyMode && typeof crypto !== 'undefined' ? crypto.randomUUID() : null;
     if (studyMode && chatMessage) {
       studyHooks?.nlSubmit(chatMessage, llmCallId);
     }
@@ -343,18 +338,6 @@
       <a class="button is-primary" href={resolve('/')}>Go to regular app</a>
     </div>
   </main>
-{:else if studyMode}
-  <StudyTaskHeader
-    {taskIndex}
-    {taskCount}
-    {taskId}
-    group={studyParticipant!.study_group}
-    {modalities}
-    {taskStarted}
-    {applying}
-    onStart={() => void studyTask?.begin()}
-    onFinish={() => void studyTask?.finish()}
-  />
 {/if}
 
 {#if !studyComplete && (!studyMode || taskStarted)}
@@ -363,79 +346,91 @@
       class="container is-fluid"
       style="height:100vh; padding:1rem; background-color: var(--color-bg)"
     >
-  <div class="columns" style="height:100%;">
-    <div class="column is-half" style="display:flex; flex-direction:column; padding-right:0.5rem;">
-      <div style="flex: 0 0 auto; height: 3rem;">
-        <DatasetToolbar {applying} on:datasetAttached={handleDatasetAttached}></DatasetToolbar>
-      </div>
+      <div class="columns" style="height:100%;">
+        <div
+          class="column is-half"
+          style="display:flex; flex-direction:column; padding-right:0.5rem;"
+        >
+          <div style="flex: 0 0 auto; height: 3rem;">
+            <DatasetToolbar
+              {applying}
+              {studyMode}
+              {taskIndex}
+              {taskCount}
+              {taskId}
+              onNext={() => void studyTask?.finish()}
+              on:datasetAttached={handleDatasetAttached}
+            ></DatasetToolbar>
+          </div>
 
-      <!-- Code editor area -->
-      <div style="flex:1 1 auto; min-height:0;">
-        <CodeEditor
-          bind:this={codeEditorRef}
-          on:upload={handleUpload}
-          onStudyCodeChange={studyMode ? studyHooks?.codeEdit : undefined}
-        />
-      </div>
+          <!-- Code editor area -->
+          <div style="flex:1 1 auto; min-height:0;">
+            <CodeEditor
+              bind:this={codeEditorRef}
+              on:upload={handleUpload}
+              onStudyCodeChange={studyMode ? studyHooks?.codeEdit : undefined}
+            />
+          </div>
 
-      <!-- Chatbox pinned to bottom -->
-      <div style="flex:0 0 auto; margin-top:0.5rem;">
-        {#if canNl}
-          <ChatBox
-            bind:message
-            sending={applying}
-            canSend={hasDataset}
-            onStudySubmit={studyMode
-              ? (text) => {
-                  message = text;
-                }
-              : undefined}
-            on:send={handleApplyChanges}
-          />
-        {/if}
-      </div>
-    </div>
-
-    <div class="column is-half" style="display:flex; flex-direction:column; padding-left:0.5rem;">
-      <!-- VersionControlToolbar -->
-      <div style="flex:0 0 auto; height: 3rem;">
-        <VersionControlToolbar
-          on:applyChanges={handleApplyChanges}
-          on:rollbackChanges={handleRollbackChanges}
-          canApply={hasDataset && (textInputIsActive() || canvasIsActive())}
-          canRollback={historyStacks.length >= 1}
-          {applying}
-          {hasDataset}
-        />
-      </div>
-
-      <!-- Canvas / visualization area -->
-      {#if canSketch}
-        <div style="flex:1 1 auto; min-height:0;">
-          <CanvasView
-            bind:this={canvasViewRef}
-            bind:historyIndex
-            bind:historyStacks
-            {applying}
-            onStudyStroke={studyMode
-              ? (type, stroke) => {
-                  studyHooks?.stroke(type, stroke);
-                }
-              : undefined}
-            onStudyHistory={studyMode
-              ? (type, targetSeq) => {
-                  studyHooks?.history(type, targetSeq);
-                }
-              : undefined}
-            onStudyTool={studyMode
-              ? (tool) => studyHooks?.tool(tool)
-              : undefined}
-          />
+          <!-- Chatbox pinned to bottom -->
+          <div style="flex:0 0 auto; margin-top:0.5rem;">
+            {#if canNl}
+              <ChatBox
+                bind:message
+                sending={applying}
+                canSend={hasDataset}
+                onStudySubmit={studyMode
+                  ? (text) => {
+                      message = text;
+                    }
+                  : undefined}
+                on:send={handleApplyChanges}
+              />
+            {/if}
+          </div>
         </div>
-      {/if}
+
+        <div
+          class="column is-half"
+          style="display:flex; flex-direction:column; padding-left:0.5rem;"
+        >
+          <!-- VersionControlToolbar -->
+          <div style="flex:0 0 auto; height: 3rem;">
+            <VersionControlToolbar
+              on:applyChanges={handleApplyChanges}
+              on:rollbackChanges={handleRollbackChanges}
+              canApply={hasDataset && (textInputIsActive() || canvasIsActive())}
+              canRollback={historyStacks.length >= 1}
+              {applying}
+              {hasDataset}
+            />
+          </div>
+
+          <!-- Canvas / visualization area -->
+          {#if canSketch}
+            <div style="flex:1 1 auto; min-height:0;">
+              <CanvasView
+                bind:this={canvasViewRef}
+                bind:historyIndex
+                bind:historyStacks
+                {applying}
+                onStudyStroke={studyMode
+                  ? (type, stroke) => {
+                      studyHooks?.stroke(type, stroke);
+                    }
+                  : undefined}
+                onStudyHistory={studyMode
+                  ? (type, targetSeq) => {
+                      studyHooks?.history(type, targetSeq);
+                    }
+                  : undefined}
+                onStudyTool={studyMode ? (tool) => studyHooks?.tool(tool) : undefined}
+              />
+            </div>
+          {/if}
+        </div>
+      </div>
     </div>
-  </div>
-</div>
   {/key}
 {/if}
 

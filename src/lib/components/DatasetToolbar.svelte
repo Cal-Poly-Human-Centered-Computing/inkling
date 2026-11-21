@@ -1,6 +1,8 @@
 <script lang="ts">
   import Fa from 'svelte-fa';
   import { faDatabase } from '@fortawesome/free-solid-svg-icons';
+  import { faArrowRight } from '@fortawesome/free-solid-svg-icons/faArrowRight';
+  import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
   import { loadDatasetFromFile, loadDatasetFromUrl } from '$lib/utils/datasetLoader';
   import { datasetDisplayName, readCurrentDataset, setDataset } from '$lib/utils/datasetStore';
   import { resolve } from '$app/paths';
@@ -39,6 +41,17 @@
 
   // editor state
   export let applying: boolean = false;
+  export let studyMode: boolean = false;
+  export let taskIndex: number = 0;
+  export let taskCount: number = 0;
+  export let taskId: string = '';
+  export let onNext: () => void = () => {};
+
+  let showTaskInstructions = false;
+
+  function closeTaskInstructions() {
+    showTaskInstructions = false;
+  }
 
   function onDatasetFileChange(e: Event) {
     const input = e.target as HTMLInputElement;
@@ -116,29 +129,87 @@
 </script>
 
 <div class="dataset-controls">
-  {#if current}
-    {#if applying}
-      <span class="dataset-link has-text-grey">Peek at {datasetDisplayName(current.meta)}</span>
-    {:else}
-      <a
-        class="dataset-link"
-        href={resolve('/dataset/[id]', { id: current.id })}
-        title="Preview {current.meta.url ?? datasetDisplayName(current.meta)}"
-        >Peek at {datasetDisplayName(current.meta)}</a
-      >
+  <div class="dataset-actions">
+    {#if current}
+      {#if applying}
+        <span class="dataset-link has-text-grey">Peek at {datasetDisplayName(current.meta)}</span>
+      {:else}
+        <a
+          class="dataset-link"
+          href={resolve('/dataset/[id]', { id: current.id })}
+          title="Preview {current.meta.url ?? datasetDisplayName(current.meta)}"
+          >Peek at {datasetDisplayName(current.meta)}</a
+        >
+      {/if}
+      or
     {/if}
-    or
+    <button
+      class="button accent-button"
+      aria-label="Attach dataset"
+      title={current ? 'Attach a different dataset' : 'Attach a dataset'}
+      on:click={openDatasetModal}
+      disabled={applying}
+    >
+      <Fa icon={faDatabase} />&nbsp;{current ? 'Attach a different dataset' : 'Attach a dataset'}
+    </button>
+  </div>
+
+  {#if studyMode}
+    <div class="study-actions">
+      <button
+        class="button"
+        aria-label="Current task instructions"
+        title="Current task instructions"
+        on:click={() => (showTaskInstructions = true)}
+      >
+        <Fa icon={faCircleInfo} />&nbsp;Task {taskIndex + 1}
+      </button>
+      <button
+        class="button next-button"
+        aria-label="Next"
+        title={taskIndex === taskCount - 1 ? 'Finish' : 'Next'}
+        on:click={onNext}
+        disabled={applying}
+      >
+        {taskIndex === taskCount - 1 ? 'Finish' : 'Next'}&nbsp;<Fa icon={faArrowRight} />
+      </button>
+    </div>
   {/if}
-  <button
-    class="button accent-button"
-    aria-label="Attach dataset"
-    title={current ? 'Attach a different dataset' : 'Attach a dataset'}
-    on:click={openDatasetModal}
-    disabled={applying}
-  >
-    <Fa icon={faDatabase} />&nbsp;{current ? 'Attach a different dataset' : 'Attach a dataset'}
-  </button>
 </div>
+
+{#if showTaskInstructions}
+  <div
+    class="modal is-active"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Current task instructions"
+  >
+    <div
+      class="modal-background"
+      role="button"
+      tabindex="0"
+      aria-label="Close task instructions"
+      on:click={closeTaskInstructions}
+      on:keydown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ' || event.key === 'Escape') {
+          closeTaskInstructions();
+        }
+      }}
+    ></div>
+    <div class="modal-card">
+      <header class="modal-card-head">
+        <p class="modal-card-title">Task {taskIndex + 1} of {taskCount}</p>
+        <button class="delete" aria-label="Close" on:click={closeTaskInstructions}></button>
+      </header>
+      <section class="modal-card-body">
+        <p>Task instructions will be added here.</p>
+      </section>
+      <footer class="modal-card-foot">
+        <button class="button" on:click={closeTaskInstructions}>Close</button>
+      </footer>
+    </div>
+  </div>
+{/if}
 
 <!-- Dataset modal -->
 {#if showDatasetModal}
@@ -262,6 +333,21 @@
     display: flex;
     align-items: center;
     gap: 0.75rem;
+    width: 100%;
+  }
+  .dataset-actions,
+  .study-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .study-actions {
+    margin-left: auto;
+  }
+
+  .next-button {
+    background-color: var(--color-dusty-olive);
+    color: white;
   }
 
   /* underlined so it reads as a link; long names are cut short, with the full name or URL in the title */
