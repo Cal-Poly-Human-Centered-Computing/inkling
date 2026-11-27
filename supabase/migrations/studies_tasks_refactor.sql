@@ -130,6 +130,9 @@ drop column task_order;                          -- order now comes from tasks.p
 alter table public.participants
     add constraint participants_study_seq_unique unique (study_id, seq_number);
 
+ALTER TABLE public.participants
+    DROP CONSTRAINT participants_user_id_key;
+
 -- ---------------------------------------------------------------------------
 -- 5. Task ids in telemetry become uuids that point at tasks
 -- ---------------------------------------------------------------------------

@@ -1,13 +1,18 @@
 import { error } from '@sveltejs/kit';
-import { isTaskId, type TaskId } from '$lib/study/config';
+import { isUuid, type TaskId } from '$lib/study/config';
 
 export const MAX_EVENT_BATCH = 200;
 export const MAX_EVENT_PAYLOAD_BYTES = 64 * 1024;
 export const MAX_SNAPSHOT_STATE_BYTES = 256 * 1024;
 
 export function parseTaskId(value: unknown): TaskId {
-  if (!isTaskId(value)) throw error(400, 'Invalid task_id.');
+  if (!isUuid(value)) throw error(400, 'Invalid task_id.');
   return value;
+}
+
+export function parseTaskProgressStep(step: string): TaskId | null {
+  if (!step.startsWith('task:')) return null;
+  return parseTaskId(step.slice('task:'.length));
 }
 
 export function parseSeq(value: unknown) {

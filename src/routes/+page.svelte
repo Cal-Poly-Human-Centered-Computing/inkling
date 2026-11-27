@@ -8,24 +8,29 @@
   import { onMount, onDestroy, tick } from 'svelte';
   import { page } from '$app/state';
   import { resolve } from '$app/paths';
-  import { TASKS, type Modality, type TaskId } from '$lib/study/config';
+  // STUDY HOOK
+  import { type Modality, type StudyTaskSummary, type TaskId } from '$lib/study/config';
   import { createStudyTelemetry } from '$lib/study/telemetry';
   import { createStudyTaskRunner, type StudyTaskParticipant } from '$lib/study/taskRunner';
   import { createStudyHooks } from '$lib/study/hooks';
 
+  // STUDY HOOK
   const studyParticipant = (
     page.data as {
       participant?: StudyTaskParticipant;
-      resumeTaskId?: TaskId | null;
+      tasks?: StudyTaskSummary[];
+      resumeTaskId?: string | null;
       studyComplete?: boolean;
     }
   ).participant;
-  const resumeTaskId = (page.data as { resumeTaskId?: TaskId | null }).resumeTaskId;
+  const studyTasks = (page.data as { tasks?: StudyTaskSummary[] }).tasks ?? [];
+  const resumeTaskId = (page.data as { resumeTaskId?: string | null }).resumeTaskId;
   let studyComplete = (page.data as { studyComplete?: boolean }).studyComplete ?? false;
 
   const telemetry = studyParticipant ? createStudyTelemetry() : null;
   let taskIndex = 0;
-  let taskId: TaskId = TASKS[0];
+  // STUDY HOOK
+  let taskId: TaskId | null = studyTasks[0]?.id ?? null;
   let taskKey = 0;
   let taskStarted = false;
   let studyMode = !!studyParticipant;
@@ -95,6 +100,7 @@
     studyParticipant && telemetry
       ? createStudyTaskRunner({
           participant: studyParticipant,
+          tasks: studyTasks,
           telemetry,
           getState: studyState,
           resetState: resetStudyState,
@@ -222,11 +228,13 @@
         columns: getColumnSchema(),
         renderedVis: canvasViewRef.renderedVisPresent()
       };
+      // STUDY HOOK
       const resp = await fetch('/api/apply-changes', {
         method: 'POST',
-        headers: studyMode
-          ? { 'Content-Type': 'application/json', 'X-Study-Task-Id': taskId }
-          : { 'Content-Type': 'application/json' },
+        headers:
+          studyMode && taskId
+            ? { 'Content-Type': 'application/json', 'X-Study-Task-Id': taskId }
+            : { 'Content-Type': 'application/json' },
         body: JSON.stringify(bodyPayload)
       });
 
@@ -340,7 +348,18 @@
   </main>
 {/if}
 
-{#if !studyComplete && (!studyMode || taskStarted)}
+<!-- STUDY HOOK -->
+{#if studyMode && studyTasks.length === 0}
+  <main class="study-complete">
+    <div class="box">
+      <h1 class="title">No tasks are available</h1>
+      <p>Please contact the study team for assistance.</p>
+    </div>
+  </main>
+{/if}
+
+<!-- STUDY HOOK -->
+{#if !studyComplete && (!studyMode || (studyTasks.length > 0 && taskStarted))}
   {#key taskKey}
     <div
       class="container is-fluid"
@@ -352,12 +371,13 @@
           style="display:flex; flex-direction:column; padding-right:0.5rem;"
         >
           <div style="flex: 0 0 auto; height: 3rem;">
+            <!-- STUDY HOOK -->
             <DatasetToolbar
               {applying}
               {studyMode}
               {taskIndex}
               {taskCount}
-              {taskId}
+              taskId={taskId ?? ''}
               onNext={() => void studyTask?.finish()}
               on:datasetAttached={handleDatasetAttached}
             ></DatasetToolbar>

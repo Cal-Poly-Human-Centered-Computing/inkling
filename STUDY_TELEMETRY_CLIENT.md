@@ -6,25 +6,31 @@ send study headers, or render the study task runner.
 
 ## Study entry
 
-When `/auth` receives `study=1` directly or inside its encoded `redirect`
-parameter, it sends the magic link to `/auth/study-callback` and carries the
-access code as `study_code`. Normal sign-in continues to use `/auth/callback`.
-The study confirmation adds: “Open the link in the email in this same
-browser.”
+Participant links contain a study UUID and optional access code:
+`/?study=<study-uuid>&code=<access-code>`. The auth page preserves those values
+through its encoded redirect and sends them to `/auth/study-callback` as
+`study` and `study_code`. The separate `study_code` key avoids Supabase's
+reserved callback `code` parameter. The callback exchanges the auth code and
+forwards both values to `/study/start`. Normal sign-in continues to use
+`/auth/callback`. The study confirmation adds: “Open the link in the email in
+this same browser.”
 
 ## Task runner
 
 `/study` loads the enrolled participant server-side and renders the existing
-root app component, which reads the study participant from `page.data`. It uses the stored
-`task_order`, filtered against the shared four-task `TASKS` list. Each task is explicitly started with the task runner's Start task button, then:
+root app component, which reads the participant and that participant's study
+task summaries from `page.data`. The server loads only each task's UUID,
+position, title, and `restricted` flag, ordered by position within that study.
+There is no participant-specific `task_order` or hardcoded task ID list. Tasks
+are started automatically or resumed from progress:
 
 1. Clears the editor/canvas saved state and starts from a reset UI state.
-2. Calls `POST /api/study/progress` with `task:<task-id>` and `start`.
+2. Calls `POST /api/study/progress` with `task:<task-uuid>` and `start`.
 3. Writes a `start` snapshot and a `task_start` event containing the assigned
-   group and `allowedModalities(taskId, group)`.
+   group and `allowedModalities(task, group)`.
 4. Shows the code editor always. Sketch and NL tools are shown only when
-   returned by `allowedModalities`; this is UI-only and does not enforce the
-   server.
+   allowed by the task's `restricted` flag and participant group; this is
+   UI-only and does not enforce the server.
 5. On finish, sends the final event, flushes telemetry, writes the `end`
    snapshot, and calls progress `complete`.
    Finishing a task immediately resets and starts the next task; there is no
@@ -32,10 +38,10 @@ root app component, which reads the study participant from `page.data`. It uses 
 
 On `/study` load, server progress is read from `public.progress` using the
 migration's `participant_id`, `step`, `started_at`, and `completed_at` fields.
-The earliest task in `task_order` with a `task:<task-id>` row and no
-`completed_at` is resumed automatically. If every configured task has a
-completed progress row, `/study` shows a completed-study screen with a link to
-the regular app.
+The earliest task by `tasks.position` with a `task:<task-uuid>` row and no
+`completed_at` is resumed automatically. If every task in the participant's
+study has a completed progress row, `/study` shows a completed-study screen
+with a link to the regular app.
 
 The study apply request preserves the existing JSON body and adds only
 `X-Study-Task-Id`.
@@ -85,5 +91,4 @@ single implementation of the app workspace.
 
 No Supabase-backed participant session or private Storage upload was exercised
 locally, so end-to-end enrollment, event persistence, and authenticated
-Anthropic logging remain deployment-level checks. Browser automation for the
-new `/study` flow was not added; the existing 113 tests still pass.
+Anthropic logging remain deployment-level checks.

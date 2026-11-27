@@ -1,5 +1,5 @@
 import { error, json, type RequestHandler } from '@sveltejs/kit';
-import { getStudyClient, requireParticipant } from '$lib/server/study';
+import { getStudyClient, requireParticipant, taskBelongsToStudy } from '$lib/server/study';
 import {
   MAX_SNAPSHOT_STATE_BYTES,
   jsonByteLength,
@@ -14,6 +14,9 @@ export const POST: RequestHandler = async (event) => {
     const { participant } = await requireParticipant(event.locals);
     const body = parseObjectBody(await event.request.json().catch(() => null));
     const taskId = parseTaskId(body.task_id);
+    if (!(await taskBelongsToStudy(taskId, participant.study_id))) {
+      throw error(400, 'Invalid task_id.');
+    }
     const reason = body.reason;
     if (reason !== 'start' && reason !== 'end') {
       throw error(400, "reason must be 'start' or 'end'.");

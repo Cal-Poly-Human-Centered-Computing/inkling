@@ -1,6 +1,6 @@
 import { error, json, type RequestHandler } from '@sveltejs/kit';
-import { getStudyClient, requireParticipant } from '$lib/server/study';
-import { parseObjectBody } from '$lib/server/study/validation';
+import { getStudyClient, requireParticipant, taskBelongsToStudy } from '$lib/server/study';
+import { parseObjectBody, parseTaskProgressStep } from '$lib/server/study/validation';
 
 export const POST: RequestHandler = async (event) => {
   try {
@@ -8,6 +8,10 @@ export const POST: RequestHandler = async (event) => {
     const body = parseObjectBody(await event.request.json().catch(() => null));
     if (typeof body.step !== 'string' || !body.step.trim() || body.step.length > 128) {
       throw error(400, 'step must be a non-empty string of at most 128 characters.');
+    }
+    const taskId = parseTaskProgressStep(body.step);
+    if (taskId && !(await taskBelongsToStudy(taskId, participant.study_id))) {
+      throw error(400, 'Invalid task progress step.');
     }
     if (body.action !== 'start' && body.action !== 'complete') {
       throw error(400, "action must be 'start' or 'complete'.");

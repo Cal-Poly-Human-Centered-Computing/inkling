@@ -1,9 +1,8 @@
-import { requireParticipant } from '$lib/server/study';
-import { getStudyClient } from '$lib/server/study';
-import { TASKS, isTaskId } from '$lib/study/config';
+import { getStudyClient, getTaskSummaries, requireParticipant } from '$lib/server/study';
 
 export async function load({ locals }) {
   const { participant } = await requireParticipant(locals);
+  const tasks = await getTaskSummaries(participant.study_id);
   const { data, error } = await getStudyClient()
     .from('progress')
     .select('step, started_at, completed_at')
@@ -11,16 +10,14 @@ export async function load({ locals }) {
   if (error) throw error;
 
   const progress = data ?? [];
-  const taskIds = participant.task_order.filter(isTaskId);
   const completedTaskIds = new Set(
     progress
       .filter((row) => row.completed_at && row.step.startsWith('task:'))
       .map((row) => row.step.slice('task:'.length))
-      .filter(isTaskId)
   );
-  let resumeTaskId: (typeof taskIds)[number] | null = null;
+  let resumeTaskId: string | null = null;
   let hasCompletedTask = false;
-  for (const taskId of taskIds) {
+  for (const { id: taskId } of tasks) {
     const row = progress.find((candidate) => candidate.step === `task:${taskId}`);
     if (row?.completed_at) {
       hasCompletedTask = true;
@@ -33,9 +30,7 @@ export async function load({ locals }) {
     }
     if (resumeTaskId) break;
   }
-  const studyComplete =
-    taskIds.length === TASKS.length &&
-    taskIds.every((taskId) => completedTaskIds.has(taskId));
+  const studyComplete = tasks.length > 0 && tasks.every((task) => completedTaskIds.has(task.id));
 
-  return { participant, resumeTaskId, studyComplete };
+  return { participant, tasks, resumeTaskId, studyComplete };
 }

@@ -1,17 +1,25 @@
-export const TASKS = ['convergent-1', 'convergent-2', 'divergent-1', 'divergent-2'] as const;
-
-export type TaskId = (typeof TASKS)[number];
+export type TaskId = string;
 export type StudyGroup = 'sketch' | 'nl';
 export type Modality = 'code' | 'sketch' | 'nl';
 
-// TODO(owner): list the task ids where the group restricts modality
-export const GROUP_RESTRICTED_TASKS: TaskId[] = [];
+export type StudyTaskSummary = {
+  id: TaskId;
+  position: number;
+  title: string;
+  restricted: boolean;
+};
 
-export function isTaskId(value: unknown): value is TaskId {
-  return typeof value === 'string' && (TASKS as readonly string[]).includes(value);
+export function isUuid(value: unknown): value is TaskId {
+  return (
+    typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+  );
 }
 
-export function allowedModalities(taskId: TaskId, group: StudyGroup): Modality[] {
-  if (!GROUP_RESTRICTED_TASKS.includes(taskId)) return ['code', 'sketch', 'nl'];
+export function allowedModalities(
+  task: Pick<StudyTaskSummary, 'restricted'>,
+  group: StudyGroup
+): Modality[] {
+  if (!task.restricted) return ['code', 'sketch', 'nl'];
   return ['code', group === 'sketch' ? 'sketch' : 'nl'];
 }

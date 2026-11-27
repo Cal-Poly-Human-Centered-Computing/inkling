@@ -3,18 +3,29 @@ import { env as privateEnv } from '$env/dynamic/private';
 import { dev } from '$app/environment';
 import { error, type RequestEvent } from '@sveltejs/kit';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { StudyGroup, TaskId } from '$lib/study/config';
+import { isUuid, type StudyGroup, type StudyTaskSummary, type TaskId } from '$lib/study/config';
 
 export type Participant = {
   id: string;
   user_id: string;
+  study_id: string;
   study_group: StudyGroup;
-  task_order: TaskId[];
   seq_number: number;
   status: 'in_progress' | 'completed' | 'abandoned' | 'withdrawn';
   consented_at: string | null;
   created_at: string;
   completed_at: string | null;
+};
+
+export type StudyTask = StudyTaskSummary & {
+  study_id: string;
+  description: unknown | null;
+  starting_code: string | null;
+  dataset_url: string | null;
+  dataset_text: string | null;
+  dataset_name: string | null;
+  created_at: string;
+  updated_at: string;
 };
 
 let client: SupabaseClient | undefined;
@@ -32,14 +43,52 @@ export function getStudyClient() {
   return getServiceClient();
 }
 
-export async function getParticipant(userId: string): Promise<Participant | null> {
-  const { data, error: queryError } = await getServiceClient()
+export async function getParticipant(userId: string, studyId?: string): Promise<Participant | null> {
+  let query = getServiceClient()
     .from('participants')
     .select('*')
-    .eq('user_id', userId)
-    .maybeSingle();
+    .eq('user_id', userId);
+  if (studyId) query = query.eq('study_id', studyId);
+  const { data, error: queryError } = await query.maybeSingle();
   if (queryError) throw queryError;
   return data as Participant | null;
+}
+
+export async function getTaskSummaries(studyId: string): Promise<StudyTaskSummary[]> {
+  if (!isUuid(studyId)) throw new Error('Invalid study id.');
+  const { data, error: queryError } = await getServiceClient()
+    .from('tasks')
+    .select('id,position,title,restricted')
+    .eq('study_id', studyId)
+    .order('position', { ascending: true });
+  if (queryError) throw queryError;
+  return (data ?? []) as StudyTaskSummary[];
+}
+
+export async function getTask(taskId: string, studyId: string): Promise<StudyTask | null> {
+  if (!isUuid(taskId) || !isUuid(studyId)) return null;
+  const { data, error: queryError } = await getServiceClient()
+    .from('tasks')
+    .select(
+      'id,study_id,position,title,description,starting_code,restricted,dataset_url,dataset_text,dataset_name,created_at,updated_at'
+    )
+    .eq('id', taskId)
+    .eq('study_id', studyId)
+    .maybeSingle();
+  if (queryError) throw queryError;
+  return data as StudyTask | null;
+}
+
+export async function taskBelongsToStudy(taskId: string, studyId: string): Promise<boolean> {
+  if (!isUuid(taskId) || !isUuid(studyId)) return false;
+  const { data, error: queryError } = await getServiceClient()
+    .from('tasks')
+    .select('id')
+    .eq('id', taskId)
+    .eq('study_id', studyId)
+    .maybeSingle();
+  if (queryError) throw queryError;
+  return data !== null;
 }
 
 export async function requireParticipant(locals: App.Locals): Promise<{

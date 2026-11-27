@@ -1,5 +1,5 @@
 import { error, json, type RequestHandler } from '@sveltejs/kit';
-import { getStudyClient, requireParticipant } from '$lib/server/study';
+import { getStudyClient, requireParticipant, taskBelongsToStudy } from '$lib/server/study';
 import {
   MAX_EVENT_BATCH,
   MAX_EVENT_PAYLOAD_BYTES,
@@ -15,6 +15,9 @@ export const POST: RequestHandler = async (event) => {
     const { participant } = await requireParticipant(event.locals);
     const body = parseObjectBody(await event.request.json().catch(() => null));
     const taskId = parseTaskId(body.task_id);
+    if (!(await taskBelongsToStudy(taskId, participant.study_id))) {
+      throw error(400, 'Invalid task_id.');
+    }
     if (!Array.isArray(body.events) || body.events.length > MAX_EVENT_BATCH) {
       return json(
         { error: `events must contain at most ${MAX_EVENT_BATCH} items.` },

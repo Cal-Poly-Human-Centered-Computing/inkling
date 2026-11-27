@@ -5,14 +5,15 @@ type TaskTelemetry = ReturnType<typeof createStudyTelemetry>;
 
 export function createStudyHooks(options: {
   telemetry: TaskTelemetry;
-  getTaskId: () => TaskId;
+  getTaskId: () => TaskId | null;
   onNlSubmit?: (text: string) => void;
 }) {
   let editTimer: ReturnType<typeof setTimeout> | null = null;
   let pendingEdit: { changes: unknown; source: 'user' | 'llm'; code: string } | null = null;
 
   function log(event: StudyEvent) {
-    options.telemetry.logEvent(options.getTaskId(), event);
+    const taskId = options.getTaskId();
+    if (taskId) options.telemetry.logEvent(taskId, event);
   }
 
   function codeEdit(changes: unknown, source: 'user' | 'llm', code: string) {

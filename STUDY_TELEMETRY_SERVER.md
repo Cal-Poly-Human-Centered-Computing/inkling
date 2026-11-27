@@ -1,64 +1,82 @@
-# Study telemetry: Phase 1 server implementation
+# Study telemetry server
 
-This phase adds server-side study enrollment and telemetry only. It does not
-modify or execute `supabase/migrations/study_init.sql`, add client
-instrumentation, or change normal application routes.
+The study server uses the database schema defined by
+`supabase/migrations/studies_tasks_refactor.sql`. The migration is a deployment
+prerequisite; application code does not execute it. Study-only reads and writes
+use the Supabase service-role client. The browser never receives the studies
+access code or service key.
 
-## Entry flow
+## Participant entry and enrollment
 
-1. Phase 2 presents the regular sign-in form with a study marker. Because
-   Supabase also uses `code` for the one-time auth exchange code, the access
-   code should be carried in a separate redirect parameter:
-   `/auth/study-callback?next=%2Fstudy%2Fstart&study_code=<STUDY_ACCESS_CODE>`.
-2. The study callback exchanges the Supabase magic-link `code` with the same
-   `locals.supabase.auth.exchangeCodeForSession` mechanism as the regular
-   callback. It validates `next` against `/study/start`, sets an HttpOnly
-   `study-flow` cookie, and redirects to `/study/start?code=...`.
-3. `/study/start` loads the verified session user. Existing participants are
-   returned without checking the current access code or enrollment switch.
-4. A new participant must have `STUDY_ENROLLMENT_OPEN=true`, the callback
-   cookie, and (when configured) a constant-time matching access code.
-5. The server calls the migration's service-role-only
-   `assign_participant(p_user_id)` RPC and redirects an enrolled user to
-   `/study`. Assignment is idempotent and the user id always comes from the
-   verified session.
+The participant link is:
 
-An existing regular account that arrives through the study callback is treated
-like any other new study participant after the normal study gates pass. A
-participant is not redirected away from normal routes; only the study link
-enters this flow.
+```text
+https://<app>/?study=<STUDY_UUID>&code=<STUDY_ACCESS_CODE>
+```
+
+The `study` UUID and access `code` are retained through the sign-in redirect.
+Supabase reserves the callback's `code` parameter for its one-time auth code,
+so `emailRedirectTo` carries the access code as `study_code` alongside `study`.
+`/auth/study-callback` exchanges the Supabase code and redirects to
+`/study/start?study=<STUDY_UUID>&code=<STUDY_ACCESS_CODE>`.
+
+`GET /study/start` and `POST /api/study/enroll` require a signed-in user. The
+study UUID must be a valid UUID from the link/request; the server does not
+guess a study. An existing participant for that same study continues without
+an access-code check. A participant already enrolled in another study gets a
+clear conflict outcome. For a new participant, the server reads that study's
+`access_code`; a non-null value must match the supplied code using a
+constant-time comparison. The server then calls
+`assign_participant(p_user_id, p_study_id)`. Enrollment-open state is checked
+by the database function, not an environment variable.
+
+Invalid/missing study links return a 400 outcome. A missing study, closed
+enrollment, invalid access code, or account enrolled in another study each has
+a distinct response message/status. New participants must have arrived via
+the study sign-in callback; same-study participants can continue without the
+callback cookie or code.
+
+## Tasks and participant data
+
+Tasks are rows in `public.tasks`, identified by UUID and ordered by `position`
+within their `study_id`. Each participant receives task summaries only for
+their own study (`id`, `position`, `title`, `restricted`), in position order.
+The server's `getTask(taskId, studyId)` helper selects the full task row only
+when both IDs match. Descriptions, starting code, and dataset values are not
+currently rendered or loaded into the participant UI.
+
+`participants.study_id` determines the participant's study. There is no
+participant-specific task order. Progress steps use `task:<task uuid>`.
+`progress.step` remains free text; steps beginning with `task:` are checked
+for a valid UUID and verified against the participant's study.
 
 ## Endpoints
 
-All telemetry endpoints derive `participant_id` from the authenticated session
-and return `401` for no session or `403` for a signed-in non-participant.
-
-### `GET /study/start`
-
-The callback target. It returns `303 Location: /study` after enrollment. A
-closed study or invalid access code returns an appropriate SvelteKit `403`
-error response; unexpected study-service failures return `503`.
+Telemetry endpoints derive `participant_id` from the authenticated session
+and return `401` without a session or `403` for a signed-in non-participant.
+Task UUIDs must exist in the participant's study. Invalid or cross-study task
+IDs for events, snapshots, or task progress return `400`.
 
 ### `POST /api/study/enroll`
 
 Request:
 
 ```json
-{ "code": "optional-access-code" }
+{
+  "study": "<study-uuid>",
+  "code": "<optional-access-code>"
+}
 ```
 
 Response:
 
 ```json
 {
-  "study_group": "sketch",
-  "task_order": ["convergent-1", "convergent-2", "divergent-1", "divergent-2"],
-  "participant_id": "participant-uuid"
+  "participant_id": "<participant-uuid>",
+  "study_id": "<study-uuid>",
+  "study_group": "sketch"
 }
 ```
-
-New users must have arrived through the study callback. Existing participants
-may call this endpoint without the old code or cookie.
 
 ### `POST /api/study/events`
 
@@ -66,7 +84,7 @@ Request:
 
 ```json
 {
-  "task_id": "convergent-1",
+  "task_id": "<task-uuid>",
   "events": [
     {
       "seq": 12,
@@ -78,13 +96,8 @@ Request:
 }
 ```
 
-The task id and event fields are validated, batches are capped at 200 items,
-and each payload is capped at 64 KiB. Writes use the migration's unique key
-with duplicate-ignore upsert semantics. Response:
-
-```json
-{ "highest_seq": 12 }
-```
+Batches contain at most 200 events; each payload is capped at 64 KiB. Writes
+use duplicate-ignore upsert semantics. Response: `{ "highest_seq": 12 }`.
 
 ### `POST /api/study/snapshots`
 
@@ -92,7 +105,7 @@ Request:
 
 ```json
 {
-  "task_id": "convergent-1",
+  "task_id": "<task-uuid>",
   "seq": 12,
   "reason": "start",
   "client_ts": "2026-11-19T18:30:45.000Z",
@@ -100,100 +113,46 @@ Request:
 }
 ```
 
-`reason` is restricted to `start` or `end` in this phase. State is capped at
-256 KiB. Writes use duplicate-ignore upsert on the migration's
-`participant_id,task_id,seq,reason` key. Response: `{ "ok": true }`.
+`reason` is `start` or `end`; state is capped at 256 KiB. Writes use
+duplicate-ignore upsert semantics on
+`participant_id,task_id,seq,reason`. Response: `{ "ok": true }`.
 
 ### `POST /api/study/progress`
 
 Request:
 
 ```json
-{ "step": "task:convergent-1", "action": "start" }
+{ "step": "task:<task-uuid>", "action": "start" }
 ```
 
-`action` is `start` or `complete`. Start inserts the migration's progress row
-idempotently; complete sets `completed_at`. Response: `{ "ok": true }`.
+`action` is `start` or `complete`. Task steps are UUID-validated and
+study-scoped; other progress steps remain free text. Response: `{ "ok": true }`.
 
 ### LLM call logging
 
-The existing centralized LLM construction receives one `// STUDY HOOK`
-observer. It preserves the LLM signature and result behavior. On requests
-carrying the HttpOnly study-flow cookie, it resolves the participant and logs
-the model, system/messages (with image bytes omitted), response, latency,
-token counts, and errors to `llm_calls`. `X-Study-Task-Id` is accepted only
-when it is one of the configured task ids; missing or invalid values are
-stored as `task_id: null`.
+The centralized LLM observer is inert unless the request has the study-flow
+cookie and belongs to an enrolled participant. A valid `X-Study-Task-Id`
+header must be a UUID for a task in that participant's study. Missing, invalid,
+or cross-study values are recorded as `task_id: null`; the LLM call is still
+logged. Logging runs best-effort without delaying or changing the Anthropic
+request or response.
 
-Images are decoded from the exact base64 bytes, SHA-256 hashed, and uploaded
-to the private `canvas-images` bucket. The row is inserted first, then the
-image fields are updated. Existing rows with the same participant and image
-hash are reused, so repeated references do not upload another copy. Upload
-failures leave the `llm_calls` row and are recorded in its `error` field.
-Every observer and upload path is best-effort; failures are caught and logged
-without changing the Anthropic request or response.
-
-The migration has no `llm_calls.kind` column. Per the clarified requirement,
+The observer records the model, system/messages (with image bytes omitted),
+response, latency, token counts, and errors to `llm_calls`. Images are hashed
+and uploaded to the private `canvas-images` bucket. Upload errors are recorded
+without changing the model call. The schema has no `llm_calls.kind` column, so
 no `kind` field is added or simulated.
 
-## Example curl
+## Configuration and assumptions
 
-After completing the magic-link flow, use the session cookie from the browser
-or a cookie jar:
+Set `PUBLIC_SUPABASE_URL` and `SUPABASE_SECRET_KEY` in the server environment.
+The `.env.example` keeps the service key placeholder commented; do not expose
+the key to browser code. Do not configure `STUDY_ID`, `STUDY_ACCESS_CODE`, or
+`STUDY_ENROLLMENT_OPEN`: study identity and access codes come from the link and
+database, and `assign_participant` enforces enrollment-open state.
 
-```sh
-curl -b cookies.txt -c cookies.txt -X POST https://app.example/api/study/enroll \
-  -H 'content-type: application/json' \
-  --data '{"code":"REPLACE_ME"}'
-
-curl -b cookies.txt -X POST https://app.example/api/study/events \
-  -H 'content-type: application/json' \
-  --data '{"task_id":"convergent-1","events":[{"seq":1,"client_ts":"2026-11-19T18:30:45.000Z","event_type":"prompt_submitted","payload":{"text":"show trend"}}]}'
-
-curl -b cookies.txt -X POST https://app.example/api/study/snapshots \
-  -H 'content-type: application/json' \
-  --data '{"task_id":"convergent-1","seq":1,"reason":"start","client_ts":"2026-11-19T18:30:45.000Z","state":{"code":"","strokes":[]}}'
-
-curl -b cookies.txt -X POST https://app.example/api/study/progress \
-  -H 'content-type: application/json' \
-  --data '{"step":"task:convergent-1","action":"start"}'
-```
-
-## Configuration
-
-```dotenv
-STUDY_ENROLLMENT_OPEN=false
-STUDY_ACCESS_CODE=optional-shared-code
-SUPABASE_SECRET_KEY=sb_secret_...
-```
-
-`PUBLIC_SUPABASE_URL` is also required because the service client uses the
-existing project URL. The secret key is imported only from
-`$env/dynamic/private`.
-
-## New files
-
-- `src/lib/study/config.ts`
-- `src/lib/server/study/index.ts`
-- `src/lib/server/study/enrollment.ts`
-- `src/lib/server/study/validation.ts`
-- `src/lib/server/study/llm.ts`
-- `src/routes/auth/study-callback/+server.ts`
-- `src/routes/study/start/+server.ts`
-- `src/routes/api/study/enroll/+server.ts`
-- `src/routes/api/study/events/+server.ts`
-- `src/routes/api/study/snapshots/+server.ts`
-- `src/routes/api/study/progress/+server.ts`
-
-## Existing files touched and seams
-
-- `.env.example:14-17`: added the three study environment variable entries; no
-  runtime behavior or existing setting changed.
-- `src/lib/server/app.ts:5,20-22`: added the study observer import and one
-  `// STUDY HOOK` `onCall` property in the existing `createLLM` configuration.
-- `src/lib/server/prompting.ts:34-43,47,120-151`: added the generic optional
-  call-observer contract and one `// STUDY HOOK` observer invocation around
-  the existing Anthropic parse call. The default remains absent/no-op.
-
-No client component, existing route behavior, migration, RLS policy, or
-database was changed.
+`getTaskSummaries` in `src/lib/server/study/index.ts` uses explicit selected
+columns rather than loading large JSON/text task fields into the task list.
+Modality restrictions are a UI affordance based on each task's `restricted`
+flag and the participant's study group; they do not block Anthropic requests
+on the server.

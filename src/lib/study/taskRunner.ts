@@ -1,14 +1,19 @@
-import { allowedModalities, TASKS, type Modality, type StudyGroup, type TaskId } from './config';
+import {
+  allowedModalities,
+  type Modality,
+  type StudyGroup,
+  type StudyTaskSummary,
+  type TaskId
+} from './config';
 import type { createStudyTelemetry } from './telemetry';
 
 export type StudyTaskParticipant = {
   study_group: StudyGroup;
-  task_order: TaskId[];
 };
 
 export type StudyTaskState = {
   taskIndex: number;
-  taskId: TaskId;
+  taskId: TaskId | null;
   taskKey: number;
   taskStarted: boolean;
   modalities: Modality[];
@@ -21,30 +26,38 @@ type TaskTelemetry = ReturnType<typeof createStudyTelemetry>;
 
 export function createStudyTaskRunner(options: {
   participant: StudyTaskParticipant;
+  tasks: StudyTaskSummary[];
   telemetry: TaskTelemetry;
   getState: () => unknown;
   resetState: () => void;
   onStateChange: (state: StudyTaskState) => void;
-  resumeTaskId?: TaskId | null;
+  resumeTaskId?: string | null;
   completed?: boolean;
 }) {
-  const tasks = options.participant.task_order.filter((task) => TASKS.includes(task));
+  const tasks = options.tasks;
   const resumeIndex = options.resumeTaskId
-    ? tasks.findIndex((task) => task === options.resumeTaskId)
+    ? tasks.findIndex((task) => task.id === options.resumeTaskId)
     : -1;
+  const initialIndex = resumeIndex >= 0 ? resumeIndex : 0;
+  const initialTask = tasks[initialIndex];
   const state: StudyTaskState = {
-    taskIndex: resumeIndex >= 0 ? resumeIndex : 0,
-    taskId: resumeIndex >= 0 ? tasks[resumeIndex] : (tasks[0] ?? TASKS[0]),
+    taskIndex: initialIndex,
+    taskId: initialTask?.id ?? null,
     taskKey: 0,
     taskStarted: resumeIndex >= 0,
     completed: options.completed ?? false,
-    modalities: allowedModalities(tasks[0] ?? TASKS[0], options.participant.study_group),
+    modalities: initialTask
+      ? allowedModalities(initialTask, options.participant.study_group)
+      : ['code', 'sketch', 'nl'],
     canSketch: true,
     canNl: true
   };
 
   function updateModalities() {
-    state.modalities = allowedModalities(state.taskId, options.participant.study_group);
+    const task = tasks[state.taskIndex];
+    state.modalities = task
+      ? allowedModalities(task, options.participant.study_group)
+      : ['code', 'sketch', 'nl'];
     state.canSketch = state.modalities.includes('sketch');
     state.canNl = state.modalities.includes('nl');
   }
@@ -61,6 +74,7 @@ export function createStudyTaskRunner(options: {
   }
 
   async function beginCurrentTask() {
+    if (!state.taskId) return;
     options.resetState();
     state.taskStarted = true;
     state.taskKey += 1;
@@ -83,7 +97,7 @@ export function createStudyTaskRunner(options: {
   }
 
   async function resume() {
-    if (!options.resumeTaskId || state.completed) return;
+    if (!options.resumeTaskId || !state.taskId || state.completed) return;
     options.resetState();
     state.taskKey += 1;
     publish();
@@ -105,6 +119,7 @@ export function createStudyTaskRunner(options: {
   }
 
   async function finish() {
+    if (!state.taskId) return;
     await options.telemetry.finishTask(state.taskId, options.getState());
     try {
       await fetch('/api/study/progress', {
@@ -117,7 +132,7 @@ export function createStudyTaskRunner(options: {
     }
     if (state.taskIndex < tasks.length - 1) {
       state.taskIndex += 1;
-      state.taskId = tasks[state.taskIndex];
+      state.taskId = tasks[state.taskIndex].id;
       await beginCurrentTask();
     } else {
       state.completed = true;

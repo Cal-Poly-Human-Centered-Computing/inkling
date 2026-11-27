@@ -12,17 +12,24 @@
     ? page.url.searchParams.get('redirect')
     : '/';
   const redirectUrl = new URL(redirectTarget ?? '/', page.url.origin);
+  // STUDY HOOK
   const studyMode =
-    page.url.searchParams.get('study') === '1' || redirectUrl.searchParams.get('study') === '1';
-  const studyCode = page.url.searchParams.get('code') ?? redirectUrl.searchParams.get('code') ?? '';
+    page.url.searchParams.has('study') ||
+    page.url.searchParams.has('code') ||
+    redirectUrl.searchParams.has('study') ||
+    redirectUrl.searchParams.has('code');
+  const studyId = page.url.searchParams.get('study') ?? redirectUrl.searchParams.get('study');
+  const studyCode =
+    page.url.searchParams.get('code') ?? redirectUrl.searchParams.get('code') ?? null;
 
   onMount(() => {
     if (page.data.user) {
       // STUDY HOOK
       if (studyMode) {
-        window.location.replace(
-          `/study/start${studyCode ? `?code=${encodeURIComponent(studyCode)}` : ''}`
-        );
+        const target = new URL('/study/start', window.location.origin);
+        if (studyId !== null) target.searchParams.set('study', studyId);
+        if (studyCode !== null) target.searchParams.set('code', studyCode);
+        window.location.replace(`${target.pathname}${target.search}`);
       } else {
         window.location.replace('/');
       }
@@ -36,8 +43,9 @@
     const { error } = await supabase.auth.signInWithOtp({
       email: email.trim(),
       options: {
+        // STUDY HOOK
         emailRedirectTo: studyMode
-          ? `${window.location.origin}/auth/study-callback?next=%2Fstudy%2Fstart&study_code=${encodeURIComponent(studyCode)}`
+          ? `${window.location.origin}/auth/study-callback?next=%2Fstudy%2Fstart${studyId !== null ? `&study=${encodeURIComponent(studyId)}` : ''}${studyCode !== null ? `&study_code=${encodeURIComponent(studyCode)}` : ''}`
           : `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirectTarget ?? '/')}`
       }
     });

@@ -10,17 +10,22 @@ export const load = ({ locals, url, cookies }) => {
   const authRequired = env.DISABLE_AUTH !== 'true';
   // STUDY HOOK
   if (locals.user) {
-    const directStudyMarker = url.pathname === '/' && url.searchParams.get('study') === '1';
-    const redirectTarget = url.pathname === '/auth'
-      ? url.searchParams.get('redirect')
+    const directStudyMarker =
+      url.pathname === '/' && (url.searchParams.has('study') || url.searchParams.has('code'));
+    const redirectTarget = url.pathname === '/auth' ? url.searchParams.get('redirect') : null;
+    const encodedStudyUrl = redirectTarget?.startsWith('/')
+      ? new URL(redirectTarget, url.origin)
       : null;
-    const encodedStudyUrl =
-      redirectTarget?.startsWith('/') ? new URL(redirectTarget, url.origin) : null;
     const studyMarkerOnRedirect =
-      encodedStudyUrl?.searchParams.get('study') === '1';
+      encodedStudyUrl?.searchParams.has('study') ||
+      encodedStudyUrl?.searchParams.has('code') ||
+      false;
     const directAuthStudyMarker =
-      url.pathname === '/auth' &&
-      url.searchParams.get('study') === '1';
+      url.pathname === '/auth' && (url.searchParams.has('study') || url.searchParams.has('code'));
+    const studyId =
+      (directStudyMarker ? url.searchParams.get('study') : null) ??
+      encodedStudyUrl?.searchParams.get('study') ??
+      (directAuthStudyMarker ? url.searchParams.get('study') : null);
     const studyCode =
       (directStudyMarker ? url.searchParams.get('code') : null) ??
       encodedStudyUrl?.searchParams.get('code') ??
@@ -28,10 +33,10 @@ export const load = ({ locals, url, cookies }) => {
 
     if (directStudyMarker || studyMarkerOnRedirect || directAuthStudyMarker) {
       setStudyFlowCookie({ cookies });
-      redirect(
-        303,
-        `/study/start${studyCode ? `?code=${encodeURIComponent(studyCode)}` : ''}`
-      );
+      const target = new URL('/study/start', url.origin);
+      if (studyId !== null) target.searchParams.set('study', studyId);
+      if (studyCode !== null) target.searchParams.set('code', studyCode);
+      redirect(303, `${target.pathname}${target.search}`);
     }
   }
   if (authRequired && !url.pathname.startsWith('/auth') && !locals.user) {

@@ -1,8 +1,8 @@
 import { getRequestEvent } from '$app/server';
 import { createHash } from 'node:crypto';
 import type Anthropic from '@anthropic-ai/sdk';
-import { isTaskId } from '$lib/study/config';
-import { getParticipant, getStudyClient, type Participant } from './index';
+import { isUuid } from '$lib/study/config';
+import { getParticipant, getStudyClient, taskBelongsToStudy, type Participant } from './index';
 
 type CallInfo = {
   model: string;
@@ -141,9 +141,8 @@ function scheduleLogging(event: ReturnType<typeof getRequestEvent>, task: Promis
   )?.context?.waitUntil;
   if (waitUntil) {
     waitUntil(task);
-    return;
   }
-  return task;
+  void task;
 }
 
 async function logCall(info: CallInfo, participant: Participant, taskId: string | null) {
@@ -196,19 +195,29 @@ async function logCall(info: CallInfo, participant: Participant, taskId: string 
 }
 
 export function createStudyCallObserver() {
-  return async (info: CallInfo) => {
+  return (info: CallInfo) => {
     try {
       const event = getRequestEvent();
       const user = event.locals.user;
       if (!user || event.cookies.get('study-flow') !== '1') return;
-      const participant = await getParticipant(user.id);
-      if (!participant) return;
-      const headerTask = event.request.headers.get('x-study-task-id');
-      const taskId = headerTask && isTaskId(headerTask) ? headerTask : null;
-      const task = logCall(info, participant, taskId).catch((error) => {
+      const task = (async () => {
+        const participant = await getParticipant(user.id);
+        if (!participant) return;
+
+        const headerTask = event.request.headers.get('x-study-task-id');
+        let taskId: string | null = null;
+        if (isUuid(headerTask)) {
+          try {
+            if (await taskBelongsToStudy(headerTask, participant.study_id)) taskId = headerTask;
+          } catch (error) {
+            console.warn('[study] LLM task validation failed:', error);
+          }
+        }
+        await logCall(info, participant, taskId);
+      })().catch((error) => {
         console.warn('[study] LLM call logging failed:', error);
       });
-      await scheduleLogging(event, task);
+      scheduleLogging(event, task);
     } catch (error) {
       console.warn('[study] LLM observer skipped:', error);
     }

@@ -7,12 +7,13 @@ export const POST: RequestHandler = async (event) => {
     const participant = await enrollParticipant({
       locals: event.locals,
       cookies: event.cookies,
+      studyId: body.study,
       code: body.code
     });
     return json({
-      study_group: participant.study_group,
-      task_order: participant.task_order,
-      participant_id: participant.id
+      participant_id: participant.id,
+      study_id: participant.study_id,
+      study_group: participant.study_group
     });
   } catch (err) {
     if (err && typeof err === 'object' && 'status' in err) throw err;

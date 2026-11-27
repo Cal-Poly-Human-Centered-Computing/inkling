@@ -7,6 +7,7 @@ export const GET: RequestHandler = async (event) => {
       locals: event.locals,
       cookies: event.cookies,
       setCookie: true,
+      studyId: event.url.searchParams.get('study'),
       code: event.url.searchParams.get('code')
     });
     redirect(303, '/study');
