@@ -41,6 +41,28 @@ create table public.studies (
 comment on column public.studies.enrollment_open is
   'When false, assign_participant refuses NEW participants. Already-enrolled participants can still continue.';
 
+
+-- Add an access_code column
+begin;
+
+alter table public.studies add column if not exists access_code text;
+alter table public.studies drop constraint if exists studies_access_code_format;
+
+-- Replace any existing code that is not exactly 8 valid characters.
+update public.studies
+set access_code = substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)
+where access_code is not null
+  and access_code !~ '^[A-Za-z0-9_-]{8}$';
+
+alter table public.studies
+    add constraint studies_access_code_format
+        check (access_code is null or access_code ~ '^[A-Za-z0-9_-]{8}$');
+
+comment on column public.studies.access_code is
+  'Exactly 8 characters (letters, digits, - or _); null = no code required. Checked by the server for NEW participants only (never sent to the browser; browser roles have no access to this table). Generate one with: update studies set access_code = substr(replace(gen_random_uuid()::text, ''-'', ''''), 1, 8) where id = ''<study id>'';';
+
+commit;
+
 -- ---------------------------------------------------------------------------
 -- 2. Tasks
 -- ---------------------------------------------------------------------------
