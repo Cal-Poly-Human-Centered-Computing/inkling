@@ -8,5 +8,3 @@ grant select, insert, update, delete
 grant select on public.group_counts to service_role;
 
 grant usage, select on all sequences in schema public to service_role;
-
-grant execute on function public.assign_participant(uuid) to service_role;
