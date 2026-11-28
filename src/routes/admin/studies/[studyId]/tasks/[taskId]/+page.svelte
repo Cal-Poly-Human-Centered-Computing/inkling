@@ -2,6 +2,7 @@
   import { resolve } from '$app/paths';
   import type { PageProps } from './$types';
   import RichTextEditor from '$lib/components/RichTextEditor.svelte';
+  import StartingCodeEditor from '$lib/components/StartingCodeEditor.svelte';
 
   let { data, form }: PageProps = $props();
   let datasetSource = $derived<'url' | 'file'>(data.task.dataset_text !== null ? 'file' : 'url');
@@ -53,12 +54,8 @@
         <RichTextEditor content={data.task.description} />
 
         <div class="field">
-          <label class="label" for="starting-code">Starting code</label>
-          <div class="control">
-            <textarea class="textarea" id="starting-code" name="starting_code" rows="12"
-              >{data.task.starting_code ?? ''}</textarea
-            >
-          </div>
+          <span class="label">Starting code</span>
+          <StartingCodeEditor value={data.task.starting_code ?? ''} />
         </div>
 
         <div class="field">
@@ -129,8 +126,10 @@
         {/if}
 
         <p class="help mb-4">
-          Created: <time datetime={data.task.created_at}>{data.task.created_at}</time>
-          · Updated: <time datetime={data.task.updated_at}>{data.task.updated_at}</time>
+          Created:
+          <time datetime={data.task.created_at}>{data.task.created_at}</time>
+          · Updated:
+          <time datetime={data.task.updated_at}>{data.task.updated_at}</time>
         </p>
         <button class="button is-primary" type="submit">Save task</button>
       </form>
