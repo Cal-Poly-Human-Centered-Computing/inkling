@@ -14,9 +14,11 @@ const query = {
   single: vi.fn(),
   update: vi.fn(),
   eq: vi.fn(),
-  maybeSingle: vi.fn()
+  maybeSingle: vi.fn(),
+  limit: vi.fn()
 };
 const studyId = '00000000-0000-4000-8000-000000000001';
+const taskId = '00000000-0000-4000-8000-000000000002';
 const values = {
   name: 'New study',
   description: 'Study description',
@@ -58,6 +60,30 @@ test('loads studies for admins and rejects non-admins', async () => {
   ).rejects.toMatchObject({ status: 403 });
 });
 
+test('loads ordered task summaries for each study', async () => {
+  const study = {
+    id: studyId,
+    name: 'New study',
+    description: null,
+    enrollment_open: false,
+    access_code: null,
+    created_at: '',
+    updated_at: ''
+  };
+  const tasks = [
+    { id: 'later', study_id: studyId, position: 2, title: 'Second', restricted: true },
+    { id: 'earlier', study_id: studyId, position: 1, title: 'First', restricted: false }
+  ];
+  query.order
+    .mockResolvedValueOnce({ data: [study], error: null })
+    .mockResolvedValueOnce({ data: tasks, error: null });
+
+  await expect(
+    load({ locals: { user: { email: 'admin@example.com' } } } as Parameters<typeof load>[0])
+  ).resolves.toMatchObject({ studies: [{ tasks }] });
+  expect(query.order).toHaveBeenNthCalledWith(2, 'position', { ascending: true });
+});
+
 test('creates a study using validated fields and redirects to admin', async () => {
   await expect(
     actions.create(
@@ -84,6 +110,28 @@ test('updates a study using validated fields and redirects to admin', async () =
   expect(query.eq).toHaveBeenCalledWith('id', studyId);
 });
 
+test('creates a blank task at the next position and redirects to its editor', async () => {
+  query.order.mockReturnValue(query);
+  query.maybeSingle
+    .mockResolvedValueOnce({ data: { id: studyId }, error: null })
+    .mockResolvedValueOnce({ data: { position: 2 }, error: null });
+  query.single.mockResolvedValueOnce({ data: { id: taskId }, error: null });
+
+  await expect(
+    actions.createTask(makeEvent('createTask', { study_id: studyId }))
+  ).rejects.toMatchObject({
+    status: 303,
+    location: `/admin/studies/${studyId}/tasks/${taskId}`
+  });
+  expect(query.insert).toHaveBeenCalledWith({
+    study_id: studyId,
+    position: 3,
+    title: '',
+    restricted: false
+  });
+  expect(query.limit).toHaveBeenCalledWith(1);
+});
+
 test('rejects invalid study fields without writing', async () => {
   const result = await actions.create(makeEvent('create', { name: '', access_code: 'short' }));
   expect(result).toMatchObject({ status: 400 });
@@ -95,5 +143,8 @@ test('checks admin permissions again before mutations', async () => {
   await expect(actions.create(makeEvent('create', { name: 'Blocked' }))).rejects.toMatchObject({
     status: 403
   });
+  await expect(
+    actions.createTask(makeEvent('createTask', { study_id: studyId }))
+  ).rejects.toMatchObject({ status: 403 });
   expect(query.insert).not.toHaveBeenCalled();
 });

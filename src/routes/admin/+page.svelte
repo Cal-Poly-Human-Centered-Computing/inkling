@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolve } from '$app/paths';
   import type { PageProps } from './$types';
 
   let { data, form }: PageProps = $props();
@@ -11,7 +12,7 @@
 <main class="section">
   <div class="container">
     <h1 class="title">Study administration</h1>
-    <p class="subtitle">Create and edit studies. Task management will be added later.</p>
+    <p class="subtitle">Create and edit studies and browse their tasks.</p>
 
     <section class="box mb-5">
       <details>
@@ -114,9 +115,84 @@
               </p>
               <button class="button is-link" type="submit">Save changes</button>
             </form>
+
+            <section class="mt-5" aria-labelledby={`tasks-heading-${study.id}`}>
+              <h4 class="title is-6" id={`tasks-heading-${study.id}`}>Tasks</h4>
+              {#if study.tasks.length === 0}
+                <p>No tasks yet.</p>
+              {:else}
+                <table class="table is-fullwidth is-hoverable task-table">
+                  <tbody>
+                    {#each study.tasks as task (task.id)}
+                      <tr>
+                        <td class="task-position">{task.position}</td>
+                        <td>
+                          <a
+                            class="task-row"
+                            href={resolve('/admin/studies/[studyId]/tasks/[taskId]', {
+                              studyId: study.id,
+                              taskId: task.id
+                            })}
+                          >
+                            <span>{task.title || 'Untitled task'}</span>
+                            {#if task.restricted}
+                              <span class="tag is-warning is-light">Modalities Restricted</span>
+                            {/if}
+                            <span class="task-row-arrow" aria-hidden="true">→</span>
+                          </a>
+                        </td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              {/if}
+              <form class="mt-3" method="POST" action="?/createTask">
+                <input type="hidden" name="study_id" value={study.id} />
+                <button class="button is-small is-primary" type="submit">Create task</button>
+              </form>
+            </section>
           </article>
         {/each}
       {/if}
     </section>
   </div>
 </main>
+
+<style>
+  .task-table td {
+    padding: 0;
+  }
+
+  .task-table .task-position {
+    width: 3.5rem;
+    padding: 0.75rem;
+    color: var(--bulma-text-weak, #7a7a7a);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .task-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 3rem;
+    padding: 0.75rem 1rem;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .task-row:hover {
+    background: var(--bulma-table-row-hover-background-color, #f5f5f5);
+    color: var(--bulma-link-text, #485fc7);
+  }
+
+  .task-row:focus-visible {
+    outline: 2px solid var(--bulma-link-text, #485fc7);
+    outline-offset: -2px;
+  }
+
+  .task-row-arrow {
+    margin-left: auto;
+    color: var(--bulma-link-text, #485fc7);
+  }
+</style>

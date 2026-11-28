@@ -32,13 +32,36 @@ function parseStudyValues(formData: FormData): StudyValues | null {
 export async function load({ locals }) {
   requireAdmin(locals.user);
 
-  const { data, error: queryError } = await getStudyClient()
-    .from('studies')
-    .select('id,name,description,enrollment_open,access_code,created_at,updated_at')
-    .order('created_at', { ascending: false });
-  if (queryError) throw queryError;
+  const client = getStudyClient();
+  const [studyResult, taskResult] = await Promise.all([
+    client
+      .from('studies')
+      .select('id,name,description,enrollment_open,access_code,created_at,updated_at')
+      .order('created_at', { ascending: false }),
+    client
+      .from('tasks')
+      .select('id,study_id,position,title,restricted')
+      .order('position', { ascending: true })
+  ]);
+  if (studyResult.error) throw studyResult.error;
+  if (taskResult.error) throw taskResult.error;
 
-  return { studies: data ?? [] };
+  const tasksByStudy = new Map<
+    string,
+    { id: string; position: number; title: string; restricted: boolean }[]
+  >();
+  for (const task of taskResult.data ?? []) {
+    const tasks = tasksByStudy.get(task.study_id) ?? [];
+    tasks.push(task);
+    tasksByStudy.set(task.study_id, tasks);
+  }
+
+  return {
+    studies: (studyResult.data ?? []).map((study) => ({
+      ...study,
+      tasks: tasksByStudy.get(study.id) ?? []
+    }))
+  };
 }
 
 export const actions = {
@@ -58,6 +81,46 @@ export const actions = {
     if (insertError) throw insertError;
 
     redirect(303, '/admin');
+  },
+
+  createTask: async ({ locals, request }) => {
+    requireAdmin(locals.user);
+
+    const formData = await request.formData();
+    const studyId = String(formData.get('study_id') ?? '');
+    if (!isUuid(studyId)) return fail(400, { action: 'createTask', message: 'Invalid study.' });
+
+    const client = getStudyClient();
+    const { data: study, error: studyError } = await client
+      .from('studies')
+      .select('id')
+      .eq('id', studyId)
+      .maybeSingle();
+    if (studyError) throw studyError;
+    if (!study) return fail(404, { action: 'createTask', message: 'Study not found.' });
+
+    const { data: lastTask, error: taskQueryError } = await client
+      .from('tasks')
+      .select('position')
+      .eq('study_id', studyId)
+      .order('position', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (taskQueryError) throw taskQueryError;
+
+    const { data: task, error: insertError } = await client
+      .from('tasks')
+      .insert({
+        study_id: studyId,
+        position: (lastTask?.position ?? 0) + 1,
+        title: '',
+        restricted: false
+      })
+      .select('id')
+      .single();
+    if (insertError) throw insertError;
+
+    redirect(303, `/admin/studies/${studyId}/tasks/${task.id}`);
   },
 
   update: async ({ locals, request }) => {
