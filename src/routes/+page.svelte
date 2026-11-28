@@ -9,7 +9,12 @@
   import { page } from '$app/state';
   import { resolve } from '$app/paths';
   // STUDY HOOK
-  import { type Modality, type StudyTaskSummary, type TaskId } from '$lib/study/config';
+  import {
+    type Modality,
+    type StudyTask,
+    type StudyTaskSummary,
+    type TaskId
+  } from '$lib/study/config';
   import { createStudyTelemetry } from '$lib/study/telemetry';
   import { createStudyTaskRunner, type StudyTaskParticipant } from '$lib/study/taskRunner';
   import { createStudyHooks } from '$lib/study/hooks';
@@ -31,6 +36,7 @@
   let taskIndex = 0;
   // STUDY HOOK
   let taskId: TaskId | null = studyTasks[0]?.id ?? null;
+  let currentTask: StudyTask | null = null;
   let taskKey = 0;
   let taskStarted = false;
   let studyMode = !!studyParticipant;
@@ -109,6 +115,7 @@
           onStateChange: (state) => {
             taskIndex = state.taskIndex;
             taskId = state.taskId;
+            currentTask = state.currentTask;
             taskKey = state.taskKey;
             taskStarted = state.taskStarted;
             modalities = state.modalities;

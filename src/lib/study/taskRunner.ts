@@ -2,6 +2,7 @@ import {
   allowedModalities,
   type Modality,
   type StudyGroup,
+  type StudyTask,
   type StudyTaskSummary,
   type TaskId
 } from './config';
@@ -15,6 +16,7 @@ export type StudyTaskParticipant = {
 export type StudyTaskState = {
   taskIndex: number;
   taskId: TaskId | null;
+  currentTask: StudyTask | null;
   taskKey: number;
   taskStarted: boolean;
   modalities: Modality[];
@@ -44,6 +46,7 @@ export function createStudyTaskRunner(options: {
   const state: StudyTaskState = {
     taskIndex: initialIndex,
     taskId: initialTask?.id ?? null,
+    currentTask: null,
     taskKey: 0,
     taskStarted: resumeIndex >= 0,
     completed: options.completed ?? false,
@@ -68,6 +71,16 @@ export function createStudyTaskRunner(options: {
     options.onStateChange({ ...state, modalities: [...state.modalities] });
   }
 
+  async function fetchCurrentTask(taskId: TaskId): Promise<StudyTask> {
+    const response = await fetch(
+      `/api/study/task/${encodeURIComponent(taskId)}?study=${encodeURIComponent(options.participant.study_id)}`
+    );
+    if (!response.ok) {
+      throw new Error(`Unable to fetch current study task (${response.status}).`);
+    }
+    return (await response.json()) as StudyTask;
+  }
+
   publish();
 
   async function begin() {
@@ -76,6 +89,7 @@ export function createStudyTaskRunner(options: {
 
   async function beginCurrentTask() {
     if (!state.taskId) return;
+    state.currentTask = await fetchCurrentTask(state.taskId);
     options.resetState();
     state.taskStarted = true;
     state.taskKey += 1;
@@ -99,6 +113,7 @@ export function createStudyTaskRunner(options: {
 
   async function resume() {
     if (!options.resumeTaskId || !state.taskId || state.completed) return;
+    state.currentTask = await fetchCurrentTask(state.taskId);
     options.resetState();
     state.taskKey += 1;
     publish();

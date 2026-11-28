@@ -9,6 +9,17 @@ export type StudyTaskSummary = {
   restricted: boolean;
 };
 
+export type StudyTask = StudyTaskSummary & {
+  study_id: string;
+  description: unknown | null;
+  starting_code: string | null;
+  dataset_url: string | null;
+  dataset_text: string | null;
+  dataset_name: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export function isUuid(value: unknown): value is TaskId {
   return (
     typeof value === 'string' &&

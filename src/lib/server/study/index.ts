@@ -3,7 +3,13 @@ import { env as privateEnv } from '$env/dynamic/private';
 import { dev } from '$app/environment';
 import { error, type RequestEvent } from '@sveltejs/kit';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { isUuid, type StudyGroup, type StudyTaskSummary, type TaskId } from '$lib/study/config';
+import {
+  isUuid,
+  type StudyGroup,
+  type StudyTask,
+  type StudyTaskSummary,
+  type TaskId
+} from '$lib/study/config';
 
 export type Participant = {
   id: string;
@@ -15,17 +21,6 @@ export type Participant = {
   consented_at: string | null;
   created_at: string;
   completed_at: string | null;
-};
-
-export type StudyTask = StudyTaskSummary & {
-  study_id: string;
-  description: unknown | null;
-  starting_code: string | null;
-  dataset_url: string | null;
-  dataset_text: string | null;
-  dataset_name: string | null;
-  created_at: string;
-  updated_at: string;
 };
 
 let client: SupabaseClient | undefined;
