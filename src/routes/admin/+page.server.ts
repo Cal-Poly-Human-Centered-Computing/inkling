@@ -123,6 +123,31 @@ export const actions = {
     redirect(303, `/admin/studies/${studyId}/tasks/${task.id}`);
   },
 
+  reorderTasks: async ({ locals, request }) => {
+    requireAdmin(locals.user);
+
+    const formData = await request.formData();
+    const studyId = String(formData.get('study_id') ?? '');
+    const rawTaskIds = formData.getAll('task_ids');
+    if (!isUuid(studyId) || rawTaskIds.some((id) => typeof id !== 'string' || !isUuid(id))) {
+      return fail(400, { action: 'reorderTasks', message: 'Invalid task order.' });
+    }
+    const taskIds = rawTaskIds as string[];
+
+    const { error: reorderError } = await getStudyClient().rpc('reorder_study_tasks', {
+      p_study_id: studyId,
+      p_task_ids: taskIds
+    });
+    if (reorderError) {
+      if (reorderError.message.includes('invalid_task_order')) {
+        return fail(400, { action: 'reorderTasks', message: 'Task order is out of date.' });
+      }
+      throw reorderError;
+    }
+
+    redirect(303, '/admin');
+  },
+
   update: async ({ locals, request }) => {
     requireAdmin(locals.user);
 

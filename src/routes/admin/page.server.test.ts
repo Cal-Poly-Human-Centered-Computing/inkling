@@ -15,7 +15,8 @@ const query = {
   update: vi.fn(),
   eq: vi.fn(),
   maybeSingle: vi.fn(),
-  limit: vi.fn()
+  limit: vi.fn(),
+  rpc: vi.fn()
 };
 const studyId = '00000000-0000-4000-8000-000000000001';
 const taskId = '00000000-0000-4000-8000-000000000002';
@@ -45,7 +46,8 @@ beforeEach(() => {
   query.single.mockResolvedValue({ data: { id: studyId }, error: null });
   query.maybeSingle.mockResolvedValue({ data: { id: studyId }, error: null });
   vi.mocked(getStudyClient).mockReturnValue({
-    from: vi.fn(() => query)
+    from: vi.fn(() => query),
+    rpc: query.rpc
   } as never);
 });
 
@@ -132,6 +134,46 @@ test('creates a blank task at the next position and redirects to its editor', as
   expect(query.limit).toHaveBeenCalledWith(1);
 });
 
+test('persists a reordered task list through the atomic reorder function', async () => {
+  const taskIds = ['00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000004'];
+  const request = new Request('http://localhost/admin?/reorderTasks', {
+    method: 'POST',
+    body: new URLSearchParams([
+      ['study_id', studyId],
+      ['task_ids', taskIds[0]],
+      ['task_ids', taskIds[1]]
+    ])
+  });
+
+  await expect(
+    actions.reorderTasks({
+      locals: { user: { email: 'admin@example.com' } },
+      request
+    } as Parameters<(typeof actions)['reorderTasks']>[0])
+  ).rejects.toMatchObject({ status: 303, location: '/admin' });
+  expect(query.rpc).toHaveBeenCalledWith('reorder_study_tasks', {
+    p_study_id: studyId,
+    p_task_ids: taskIds
+  });
+});
+
+test('rejects invalid reordered task IDs without calling the database', async () => {
+  const request = new Request('http://localhost/admin?/reorderTasks', {
+    method: 'POST',
+    body: new URLSearchParams([
+      ['study_id', studyId],
+      ['task_ids', 'not-a-uuid']
+    ])
+  });
+  const result = await actions.reorderTasks({
+    locals: { user: { email: 'admin@example.com' } },
+    request
+  } as Parameters<(typeof actions)['reorderTasks']>[0]);
+
+  expect(result).toMatchObject({ status: 400 });
+  expect(query.rpc).not.toHaveBeenCalled();
+});
+
 test('rejects invalid study fields without writing', async () => {
   const result = await actions.create(makeEvent('create', { name: '', access_code: 'short' }));
   expect(result).toMatchObject({ status: 400 });
@@ -146,5 +188,15 @@ test('checks admin permissions again before mutations', async () => {
   await expect(
     actions.createTask(makeEvent('createTask', { study_id: studyId }))
   ).rejects.toMatchObject({ status: 403 });
+  await expect(
+    actions.reorderTasks({
+      locals: { user: null },
+      request: new Request('http://localhost/admin?/reorderTasks', {
+        method: 'POST',
+        body: new URLSearchParams([['study_id', studyId]])
+      })
+    } as Parameters<(typeof actions)['reorderTasks']>[0])
+  ).rejects.toMatchObject({ status: 403 });
   expect(query.insert).not.toHaveBeenCalled();
+  expect(query.rpc).not.toHaveBeenCalled();
 });

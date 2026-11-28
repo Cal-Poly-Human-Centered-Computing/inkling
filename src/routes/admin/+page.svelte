@@ -1,8 +1,37 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
+  import { tick } from 'svelte';
   import type { PageProps } from './$types';
 
   let { data, form }: PageProps = $props();
+  type Task = (typeof data.studies)[number]['tasks'][number];
+  let taskOrders = $state<Record<string, Task[]>>({});
+  let draggedTaskId = $state('');
+
+  async function dropTask(event: DragEvent, studyId: string) {
+    event.preventDefault();
+    const targetRow = event.currentTarget;
+    if (!(targetRow instanceof HTMLTableRowElement)) return;
+
+    const sourceId = event.dataTransfer?.getData('text/plain') || draggedTaskId;
+    const targetId = targetRow.dataset.taskId;
+    if (!sourceId || !targetId || sourceId === targetId) return;
+
+    const study = data.studies.find((candidate) => candidate.id === studyId);
+    if (!study) return;
+    const tasks = [...(taskOrders[studyId] ?? study.tasks)];
+    const sourceIndex = tasks.findIndex((task) => task.id === sourceId);
+    const targetIndex = tasks.findIndex((task) => task.id === targetId);
+    if (sourceIndex < 0 || targetIndex < 0) return;
+
+    const [movedTask] = tasks.splice(sourceIndex, 1);
+    tasks.splice(targetIndex, 0, movedTask);
+    taskOrders[studyId] = tasks;
+    draggedTaskId = '';
+
+    await tick();
+    targetRow.closest('form')?.requestSubmit();
+  }
 </script>
 
 <svelte:head>
@@ -58,6 +87,9 @@
 
     <section aria-labelledby="studies-heading">
       <h2 class="title is-4" id="studies-heading">Studies</h2>
+      {#if form?.action === 'reorderTasks'}
+        <p class="help is-danger mb-3">{form.message}</p>
+      {/if}
       {#if data.studies.length === 0}
         <p>No studies yet.</p>
       {:else}
@@ -121,30 +153,50 @@
               {#if study.tasks.length === 0}
                 <p>No tasks yet.</p>
               {:else}
-                <table class="table is-fullwidth is-hoverable task-table">
-                  <tbody>
-                    {#each study.tasks as task (task.id)}
-                      <tr>
-                        <td class="task-position">{task.position}</td>
-                        <td>
-                          <a
-                            class="task-row"
-                            href={resolve('/admin/studies/[studyId]/tasks/[taskId]', {
-                              studyId: study.id,
-                              taskId: task.id
-                            })}
-                          >
-                            <span>{task.title || 'Untitled task'}</span>
-                            {#if task.restricted}
-                              <span class="tag is-warning is-light">Modalities Restricted</span>
-                            {/if}
-                            <span class="task-row-arrow" aria-hidden="true">→</span>
-                          </a>
-                        </td>
-                      </tr>
-                    {/each}
-                  </tbody>
-                </table>
+                <p class="help mb-2">Drag a row to change task order. Changes save immediately.</p>
+                <form method="POST" action="?/reorderTasks">
+                  <input type="hidden" name="study_id" value={study.id} />
+                  {#each taskOrders[study.id] ?? study.tasks as task (task.id)}
+                    <input type="hidden" name="task_ids" value={task.id} />
+                  {/each}
+                  <table class="table is-fullwidth is-hoverable task-table">
+                    <tbody>
+                      {#each taskOrders[study.id] ?? study.tasks as task (task.id)}
+                        <tr
+                          class:dragging={draggedTaskId === task.id}
+                          data-task-id={task.id}
+                          draggable="true"
+                          ondragstart={(event) => {
+                            draggedTaskId = task.id;
+                            event.dataTransfer?.setData('text/plain', task.id);
+                            if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+                          }}
+                          ondragend={() => (draggedTaskId = '')}
+                          ondragover={(event) => event.preventDefault()}
+                          ondrop={(event) => dropTask(event, study.id)}
+                        >
+                          <td class="task-position">{task.position}</td>
+                          <td>
+                            <a
+                              class="task-row"
+                              href={resolve('/admin/studies/[studyId]/tasks/[taskId]', {
+                                studyId: study.id,
+                                taskId: task.id
+                              })}
+                            >
+                              <span class="task-drag-handle" aria-hidden="true">⠿</span>
+                              <span>{task.title || 'Untitled task'}</span>
+                              {#if task.restricted}
+                                <span class="tag is-warning is-light">Modalities Restricted</span>
+                              {/if}
+                              <span class="task-row-arrow" aria-hidden="true">→</span>
+                            </a>
+                          </td>
+                        </tr>
+                      {/each}
+                    </tbody>
+                  </table>
+                </form>
               {/if}
               <form class="mt-3" method="POST" action="?/createTask">
                 <input type="hidden" name="study_id" value={study.id} />
@@ -171,6 +223,14 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .task-table tr {
+    cursor: grab;
+  }
+
+  .task-table tr.dragging {
+    opacity: 0.45;
+  }
+
   .task-row {
     display: flex;
     align-items: center;
@@ -194,5 +254,12 @@
   .task-row-arrow {
     margin-left: auto;
     color: var(--bulma-link-text, #485fc7);
+  }
+
+  .task-drag-handle {
+    color: var(--bulma-text-weak, #7a7a7a);
+    cursor: grab;
+    font-size: 1.25rem;
+    line-height: 1;
   }
 </style>
