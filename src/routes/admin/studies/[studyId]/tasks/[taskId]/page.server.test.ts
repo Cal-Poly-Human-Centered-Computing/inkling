@@ -27,8 +27,11 @@ const query = {
   select: vi.fn(),
   eq: vi.fn(),
   neq: vi.fn(),
+  delete: vi.fn(),
   maybeSingle: vi.fn(),
-  update: vi.fn()
+  update: vi.fn(),
+  order: vi.fn(),
+  rpc: vi.fn()
 };
 
 function makeEvent(formFields: Record<string, string | File>) {
@@ -75,7 +78,10 @@ beforeEach(() => {
   vi.mocked(isAdmin).mockReturnValue(true);
   for (const method of Object.values(query)) method.mockReturnValue(query);
   query.maybeSingle.mockResolvedValue({ data: task, error: null });
-  vi.mocked(getStudyClient).mockReturnValue({ from: vi.fn(() => query) } as never);
+  vi.mocked(getStudyClient).mockReturnValue({
+    from: vi.fn(() => query),
+    rpc: query.rpc
+  } as never);
 });
 
 test('loads task fields for an admin when the task belongs to the study', async () => {
@@ -108,6 +114,46 @@ test('deletes an uploaded dataset and keeps the task', async () => {
   expect(query.update).toHaveBeenCalledWith({ dataset_text: null, dataset_name: null });
   expect(query.eq).toHaveBeenNthCalledWith(1, 'study_id', studyId);
   expect(query.eq).toHaveBeenNthCalledWith(2, 'id', taskId);
+});
+
+test('deletes a task and redirects to the study admin page', async () => {
+  const remainingTaskIds = ['00000000-0000-4000-8000-000000000003'];
+  query.order.mockResolvedValueOnce({
+    data: remainingTaskIds.map((id) => ({ id })),
+    error: null
+  });
+  query.rpc.mockResolvedValueOnce({ error: null });
+
+  await expect(actions.deleteTask(makeEvent({}))).rejects.toMatchObject({
+    status: 303,
+    location: '/admin'
+  });
+  expect(query.delete).toHaveBeenCalledOnce();
+  expect(query.eq).toHaveBeenNthCalledWith(1, 'study_id', studyId);
+  expect(query.eq).toHaveBeenNthCalledWith(2, 'id', taskId);
+  expect(query.order).toHaveBeenCalledWith('position', { ascending: true });
+  expect(query.rpc).toHaveBeenCalledWith('reorder_study_tasks', {
+    p_study_id: studyId,
+    p_task_ids: remainingTaskIds
+  });
+});
+
+test('preserves tasks that have participant activity', async () => {
+  query.maybeSingle.mockResolvedValueOnce({
+    data: null,
+    error: { code: '23503', message: 'foreign key violation' }
+  });
+  const result = await actions.deleteTask(makeEvent({}));
+  expect(result).toMatchObject({
+    status: 409,
+    data: { message: 'This task has participant activity and cannot be deleted.' }
+  });
+});
+
+test('checks admin permissions before deleting a task', async () => {
+  vi.mocked(isAdmin).mockReturnValue(false);
+  await expect(actions.deleteTask(makeEvent({}))).rejects.toMatchObject({ status: 403 });
+  expect(query.delete).not.toHaveBeenCalled();
 });
 
 test('checks admin permissions before deleting an uploaded dataset', async () => {

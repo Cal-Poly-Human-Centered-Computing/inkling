@@ -139,13 +139,24 @@ export const actions = {
       p_task_ids: taskIds
     });
     if (reorderError) {
+      if (reorderError.message.includes('study_has_participants')) {
+        return fail(409, {
+          action: 'reorderTasks',
+          studyId,
+          message: 'Task order is locked because participants have enrolled in this study.'
+        });
+      }
       if (reorderError.message.includes('invalid_task_order')) {
-        return fail(400, { action: 'reorderTasks', message: 'Task order is out of date.' });
+        return fail(400, {
+          action: 'reorderTasks',
+          studyId,
+          message: 'Task order is out of date. Reload the page and try again.'
+        });
       }
       throw reorderError;
     }
 
-    redirect(303, '/admin');
+    return { action: 'reorderTasks', studyId, success: true };
   },
 
   update: async ({ locals, request }) => {

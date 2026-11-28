@@ -30,8 +30,9 @@ test('dragging a task row updates order and submits the new task list', async ()
         }
       ]
     },
-    form: null
+    form: { action: 'reorderTasks', studyId, success: true }
   });
+  expect(screen.container.querySelector('[role="alert"]')).toBeNull();
   const requestSubmit = vi
     .spyOn(HTMLFormElement.prototype, 'requestSubmit')
     .mockImplementation(() => {});

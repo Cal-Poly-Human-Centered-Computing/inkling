@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { enhance } from '$app/forms';
   import { resolve } from '$app/paths';
   import { tick } from 'svelte';
   import type { PageProps } from './$types';
@@ -41,7 +42,7 @@
 <main class="section">
   <div class="container">
     <h1 class="title">Study administration</h1>
-    <p class="subtitle">Create and edit studies and browse their tasks.</p>
+    <p class="subtitle">Create and edit studies and their tasks.</p>
 
     <section class="box mb-5">
       <details>
@@ -150,11 +151,27 @@
 
             <section class="mt-5" aria-labelledby={`tasks-heading-${study.id}`}>
               <h4 class="title is-6" id={`tasks-heading-${study.id}`}>Tasks</h4>
+              {#if form?.action === 'reorderTasks' && form.studyId === study.id && form.message}
+                <p class="notification is-danger is-light" role="alert">{form.message}</p>
+              {/if}
               {#if study.tasks.length === 0}
                 <p>No tasks yet.</p>
               {:else}
                 <p class="help mb-2">Drag a row to change task order. Changes save immediately.</p>
-                <form method="POST" action="?/reorderTasks">
+                <form
+                  method="POST"
+                  action="?/reorderTasks"
+                  use:enhance={({ formData }) => {
+                    const studyId = String(formData.get('study_id') ?? '');
+                    return async ({ result, update }) => {
+                      if (result.type !== 'success') {
+                        const study = data.studies.find((candidate) => candidate.id === studyId);
+                        if (study) taskOrders[studyId] = study.tasks;
+                      }
+                      await update({ reset: false, invalidateAll: false });
+                    };
+                  }}
+                >
                   <input type="hidden" name="study_id" value={study.id} />
                   {#each taskOrders[study.id] ?? study.tasks as task (task.id)}
                     <input type="hidden" name="task_ids" value={task.id} />

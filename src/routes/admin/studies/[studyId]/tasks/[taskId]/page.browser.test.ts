@@ -93,3 +93,38 @@ test('offers a delete action for a saved uploaded dataset', async () => {
   expect(screen.container.querySelector('[name="dataset_text"]')).toBeNull();
   screen.unmount();
 });
+
+test('shows a separate delete-task form at the bottom of the editor', async () => {
+  const taskId = '00000000-0000-4000-8000-000000000002';
+  const screen = await render(TaskPage, {
+    params: {
+      studyId: '00000000-0000-4000-8000-000000000001',
+      taskId
+    },
+    data: {
+      user: null,
+      task: {
+        id: taskId,
+        study_id: '00000000-0000-4000-8000-000000000001',
+        position: 1,
+        title: 'Task',
+        description: { type: 'doc', content: [{ type: 'paragraph' }] },
+        starting_code: null,
+        restricted: false,
+        dataset_url: null,
+        dataset_text: null,
+        dataset_name: null,
+        created_at: '',
+        updated_at: ''
+      }
+    },
+    form: null
+  });
+
+  const deleteButton = screen.container.querySelector<HTMLButtonElement>(
+    'button[formaction="?/deleteTask"]'
+  );
+  expect(deleteButton?.textContent).toContain('Delete task');
+  expect(deleteButton?.previousElementSibling?.textContent).toContain('Save task');
+  screen.unmount();
+});

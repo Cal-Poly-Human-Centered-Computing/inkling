@@ -24,6 +24,10 @@
 
     if (!window.confirm('Delete the uploaded dataset file?')) event.preventDefault();
   }
+
+  function confirmDeleteTask(event: Event) {
+    if (!window.confirm('Delete this task? This cannot be undone.')) event.preventDefault();
+  }
 </script>
 
 <svelte:head>
@@ -131,7 +135,16 @@
           · Updated:
           <time datetime={data.task.updated_at}>{data.task.updated_at}</time>
         </p>
-        <button class="button is-primary" type="submit">Save task</button>
+        <div class="buttons">
+          <button class="button is-primary" type="submit">Save task</button>
+          <button
+            class="button is-danger is-light"
+            type="submit"
+            formaction="?/deleteTask"
+            formnovalidate
+            onclick={confirmDeleteTask}>Delete task</button
+          >
+        </div>
       </form>
     {/key}
   </div>

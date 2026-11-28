@@ -150,7 +150,7 @@ test('persists a reordered task list through the atomic reorder function', async
       locals: { user: { email: 'admin@example.com' } },
       request
     } as Parameters<(typeof actions)['reorderTasks']>[0])
-  ).rejects.toMatchObject({ status: 303, location: '/admin' });
+  ).resolves.toEqual({ action: 'reorderTasks', studyId, success: true });
   expect(query.rpc).toHaveBeenCalledWith('reorder_study_tasks', {
     p_study_id: studyId,
     p_task_ids: taskIds
@@ -172,6 +172,29 @@ test('rejects invalid reordered task IDs without calling the database', async ()
 
   expect(result).toMatchObject({ status: 400 });
   expect(query.rpc).not.toHaveBeenCalled();
+});
+
+test('reports when the database locks task order after participant enrollment', async () => {
+  query.rpc.mockResolvedValueOnce({ error: { message: 'study_has_participants' } });
+  const result = await actions.reorderTasks({
+    locals: { user: { email: 'admin@example.com' } },
+    request: new Request('http://localhost/admin?/reorderTasks', {
+      method: 'POST',
+      body: new URLSearchParams([
+        ['study_id', studyId],
+        ['task_ids', taskId]
+      ])
+    })
+  } as Parameters<(typeof actions)['reorderTasks']>[0]);
+
+  expect(result).toMatchObject({
+    status: 409,
+    data: {
+      action: 'reorderTasks',
+      studyId,
+      message: 'Task order is locked because participants have enrolled in this study.'
+    }
+  });
 });
 
 test('rejects invalid study fields without writing', async () => {

@@ -102,6 +102,43 @@ export async function load({ locals, params }) {
 }
 
 export const actions = {
+  deleteTask: async ({ locals, params }) => {
+    requireAdmin(locals.user);
+    if (!isUuid(params.studyId) || !isUuid(params.taskId)) throw error(404, 'Task not found.');
+
+    const client = getStudyClient();
+    const { data, error: deleteError } = await client
+      .from('tasks')
+      .delete()
+      .eq('study_id', params.studyId)
+      .eq('id', params.taskId)
+      .select('id')
+      .maybeSingle();
+    if (deleteError) {
+      if (deleteError.code === '23503') {
+        return fail(409, {
+          message: 'This task has participant activity and cannot be deleted.'
+        });
+      }
+      throw deleteError;
+    }
+    if (!data) throw error(404, 'Task not found.');
+
+    const { data: remainingTasks, error: queryError } = await client
+      .from('tasks')
+      .select('id')
+      .eq('study_id', params.studyId)
+      .order('position', { ascending: true });
+    if (queryError) throw queryError;
+
+    const { error: reorderError } = await client.rpc('reorder_study_tasks', {
+      p_study_id: params.studyId,
+      p_task_ids: (remainingTasks ?? []).map((task) => task.id)
+    });
+    if (reorderError) throw reorderError;
+
+    redirect(303, '/admin');
+  },
   deleteDataset: async ({ locals, params }) => {
     requireAdmin(locals.user);
     if (!isUuid(params.studyId) || !isUuid(params.taskId)) throw error(404, 'Task not found.');

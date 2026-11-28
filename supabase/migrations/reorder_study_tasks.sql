@@ -5,15 +5,20 @@ security definer
 set search_path = public
 as $$
 declare
-  task_count integer;
+task_count integer;
 begin
   perform pg_advisory_xact_lock(hashtext('reorder_study_tasks:' || p_study_id::text));
 
-  select count(*) into task_count
-  from public.tasks
-  where study_id = p_study_id;
+  -- Positions are the task order every participant sees, so they are frozen once anyone has enrolled.
+  if exists (select 1 from public.participants where study_id = p_study_id) then
+    raise exception 'study_has_participants';
+end if;
 
-  if cardinality(p_task_ids) is distinct from task_count
+select count(*) into task_count
+from public.tasks
+where study_id = p_study_id;
+
+if cardinality(p_task_ids) is distinct from task_count
     or (
       select count(distinct requested.task_id)
       from unnest(p_task_ids) as requested(task_id)
@@ -28,15 +33,16 @@ begin
     )
   then
     raise exception 'invalid_task_order';
-  end if;
+end if;
 
-  set constraints tasks_position_unique deferred;
+set constraints tasks_position_unique deferred;
 
-  update public.tasks t
-  set position = requested.position
-  from unnest(p_task_ids) with ordinality as requested(task_id, position)
-  where t.study_id = p_study_id
-    and t.id = requested.task_id;
+update public.tasks t
+set position = requested.position
+    from unnest(p_task_ids) with ordinality as requested(task_id, position)
+where t.study_id = p_study_id
+  and t.id = requested.task_id
+  and t.position is distinct from requested.position;   -- leave unchanged tasks alone
 end;
 $$;
 
