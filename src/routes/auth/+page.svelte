@@ -13,14 +13,8 @@
     : '/';
   const redirectUrl = new URL(redirectTarget ?? '/', page.url.origin);
   // STUDY HOOK
-  const studyMode =
-    page.url.searchParams.has('study') ||
-    page.url.searchParams.has('code') ||
-    redirectUrl.searchParams.has('study') ||
-    redirectUrl.searchParams.has('code');
+  const studyMode = page.url.searchParams.has('study') || redirectUrl.searchParams.has('study');
   const studyId = page.url.searchParams.get('study') ?? redirectUrl.searchParams.get('study');
-  const studyCode =
-    page.url.searchParams.get('code') ?? redirectUrl.searchParams.get('code') ?? null;
 
   onMount(() => {
     if (page.data.user) {
@@ -28,7 +22,6 @@
       if (studyMode) {
         const target = new URL('/study/start', window.location.origin);
         if (studyId !== null) target.searchParams.set('study', studyId);
-        if (studyCode !== null) target.searchParams.set('code', studyCode);
         window.location.replace(`${target.pathname}${target.search}`);
       } else {
         window.location.replace('/');
@@ -45,7 +38,7 @@
       options: {
         // STUDY HOOK
         emailRedirectTo: studyMode
-          ? `${window.location.origin}/auth/study-callback?next=%2Fstudy%2Fstart${studyId !== null ? `&study=${encodeURIComponent(studyId)}` : ''}${studyCode !== null ? `&study_code=${encodeURIComponent(studyCode)}` : ''}`
+          ? `${window.location.origin}/auth/study-callback?next=%2Fstudy%2Fstart${studyId !== null ? `&study=${encodeURIComponent(studyId)}` : ''}`
           : `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirectTarget ?? '/')}`
       }
     });

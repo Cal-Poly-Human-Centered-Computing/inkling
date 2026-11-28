@@ -109,6 +109,46 @@ export function studyFlowCookie(event: Pick<RequestEvent, 'cookies'>) {
   return event.cookies.get('study-flow') === '1';
 }
 
+export function studyEntryCookie(event: Pick<RequestEvent, 'cookies'>, studyId: string) {
+  const value = event.cookies.get('study-entry');
+  if (!value) return null;
+
+  try {
+    const entry: unknown = JSON.parse(value);
+    if (
+      entry &&
+      typeof entry === 'object' &&
+      'studyId' in entry &&
+      entry.studyId === studyId &&
+      'code' in entry &&
+      typeof entry.code === 'string'
+    ) {
+      return entry.code;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function setStudyEntryCookie(
+  event: Pick<RequestEvent, 'cookies'>,
+  studyId: string,
+  code: string
+) {
+  event.cookies.set('study-entry', JSON.stringify({ studyId, code }), {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: !dev,
+    maxAge: 60 * 60
+  });
+}
+
+export function clearStudyEntryCookie(event: Pick<RequestEvent, 'cookies'>) {
+  event.cookies.delete('study-entry', { path: '/' });
+}
+
 export function setStudyFlowCookie(event: Pick<RequestEvent, 'cookies'>) {
   event.cookies.set('study-flow', '1', {
     path: '/',

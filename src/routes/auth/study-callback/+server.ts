@@ -6,7 +6,6 @@ const STUDY_START = '/study/start';
 export const GET: RequestHandler = async ({ url, locals, cookies }) => {
   const authCode = url.searchParams.get('code');
   const studyId = url.searchParams.get('study');
-  const accessCode = url.searchParams.get('study_code');
   const next = url.searchParams.get('next') ?? STUDY_START;
 
   if (next !== STUDY_START || !authCode) {
@@ -27,6 +26,5 @@ export const GET: RequestHandler = async ({ url, locals, cookies }) => {
   setStudyFlowCookie({ cookies });
   const target = new URL(STUDY_START, url.origin);
   if (studyId !== null) target.searchParams.set('study', studyId);
-  if (accessCode !== null) target.searchParams.set('code', accessCode);
   redirect(303, `${target.pathname}${target.search}`);
 };

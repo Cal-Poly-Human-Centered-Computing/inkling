@@ -1,7 +1,18 @@
-import { getStudyClient, getTaskSummaries, requireParticipant } from '$lib/server/study';
+import { redirect } from '@sveltejs/kit';
+import { isUuid } from '$lib/study/config';
+import {
+  getParticipant,
+  getStudyClient,
+  getTaskSummaries,
+  requireParticipant
+} from '$lib/server/study';
 
 export async function load({ locals, url }) {
-  const { participant } = await requireParticipant(locals, url.searchParams.get('study'));
+  const studyId = url.searchParams.get('study');
+  if (locals.user && isUuid(studyId) && !(await getParticipant(locals.user.id, studyId))) {
+    redirect(303, `/study/access?study=${encodeURIComponent(studyId)}`);
+  }
+  const { participant } = await requireParticipant(locals, studyId);
   const tasks = await getTaskSummaries(participant.study_id);
   const { data, error } = await getStudyClient()
     .from('progress')

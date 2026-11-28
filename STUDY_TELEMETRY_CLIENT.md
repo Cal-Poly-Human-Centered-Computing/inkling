@@ -6,14 +6,17 @@ send study headers, or render the study task runner.
 
 ## Study entry
 
-Participant links contain a study UUID and optional access code:
-`/?study=<study-uuid>&code=<access-code>`. The auth page preserves those values
-through its encoded redirect and sends them to `/auth/study-callback` as
-`study` and `study_code`. The separate `study_code` key avoids Supabase's
-reserved callback `code` parameter. The callback exchanges the auth code and
-forwards both values to `/study/start`. Normal sign-in continues to use
-`/auth/callback`. The study confirmation adds: “Open the link in the email in
-this same browser.”
+Participant links contain only a study UUID: `/?study=<study-uuid>`. Signed-out
+visitors are sent to `/study/access` to enter the code before sign-in. The code
+is validated by `POST /api/study/access`; a short-lived HttpOnly cookie carries
+the verified entry through the magic-link callback without putting the code in
+the URL. The auth page preserves only the study ID through its redirect and
+sends it to `/auth/study-callback`. After the callback exchanges the auth token,
+`/study/start` enrolls the participant. Returning participants who already
+have a session continue without entering the code; signed-out returning
+participants can choose the sign-in link on the access page. Normal sign-in
+continues to use `/auth/callback`. The study confirmation adds: “Open the link
+in the email in this same browser.”
 
 ## Task runner
 

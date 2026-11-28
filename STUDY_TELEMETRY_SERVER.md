@@ -3,31 +3,35 @@
 The study server uses the database schema defined by
 `supabase/migrations/studies_tasks_refactor.sql`. The migration is a deployment
 prerequisite; application code does not execute it. Study-only reads and writes
-use the Supabase service-role client. The browser never receives the studies
-access code or service key.
+use the Supabase service-role client. The database access code is never returned
+to the browser, and the service key is server-only.
 
 ## Participant entry and enrollment
 
-The participant link is:
+The participant link contains the study ID, but not the access code:
 
 ```text
-https://<app>/?study=<STUDY_UUID>&code=<STUDY_ACCESS_CODE>
+https://<app>/?study=<STUDY_UUID>
 ```
 
-The `study` UUID and access `code` are retained through the sign-in redirect.
-Supabase reserves the callback's `code` parameter for its one-time auth code,
-so `emailRedirectTo` carries the access code as `study_code` alongside `study`.
-`/auth/study-callback` exchanges the Supabase code and redirects to
-`/study/start?study=<STUDY_UUID>&code=<STUDY_ACCESS_CODE>`.
+The study ID is retained through the sign-in redirect. New signed-out
+participants are sent to `/study/access` to enter the code before sign-in.
+`POST /api/study/access` compares the submitted code to the database value and
+stores it in a short-lived HttpOnly cookie for the same-browser magic-link
+callback. The code is not included in any URL. `/auth/study-callback` exchanges
+the Supabase auth code and redirects to `/study/start?study=<STUDY_UUID>`, where
+the server enrolls the authenticated user. Returning participants with an
+active session proceed without the code; signed-out returning participants can
+choose the sign-in link on the access page.
 
-`GET /study/start` and `POST /api/study/enroll` require a signed-in user. After
-enrollment, `/study/start` redirects to `/study?study=<STUDY_UUID>`. The study
-page and its telemetry requests retain that query parameter to select the
-participant row when one user participates in multiple studies. The
-study UUID must be a valid UUID from the link/request; the server does not
-guess a study. An existing participant for that same study continues without
-an access-code check. Users may participate in multiple studies, with a
-separate participant row for each study. For a new participant, the server
+`/study/start` and `POST /api/study/enroll` require a signed-in user. After
+enrollment, the user continues to `/study?study=<STUDY_UUID>`. The study page
+and its telemetry requests retain that query parameter to select the participant
+row when one user participates in multiple studies. The study UUID must be a
+valid UUID from the link/request; the server does not guess a study. An existing
+participant for that same study continues without an access-code check. Users
+may participate in multiple studies, with a separate participant row for each
+study. For a new participant, the server
 checks the study's `access_code`; a non-null value must match the supplied code
 using a constant-time comparison. The server then calls
 `assign_participant(p_user_id, p_study_id)`. Enrollment-open state is checked

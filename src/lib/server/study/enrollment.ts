@@ -27,6 +27,22 @@ function accessCodeMatches(code: unknown, expected: string | null) {
   return !expected || (typeof code === 'string' && constantTimeEqual(code, expected));
 }
 
+export async function validateStudyAccessCode(studyId: unknown, code: unknown) {
+  if (!isUuid(studyId)) throw error(400, 'Invalid study link.');
+
+  const { data: study, error: studyError } = await getStudyClient()
+    .from('studies')
+    .select('access_code')
+    .eq('id', studyId)
+    .maybeSingle();
+  if (studyError) throw studyError;
+  if (!study) throw error(404, 'Study not found.');
+  if (!accessCodeMatches(code, study.access_code)) {
+    throw error(403, 'The access code was incorrect. Please try again.');
+  }
+  return studyId;
+}
+
 export async function enrollParticipant(event: EnrollmentEvent): Promise<Participant> {
   if (!event.locals.user) throw error(401, 'You must be signed in.');
 
@@ -49,7 +65,7 @@ export async function enrollParticipant(event: EnrollmentEvent): Promise<Partici
   if (!study) throw error(404, 'Study not found.');
 
   if (!accessCodeMatches(event.code, study.access_code)) {
-    throw error(403, 'The study access code is invalid.');
+    throw error(403, 'The access code was incorrect. Please try again.');
   }
 
   const { data, error: rpcError } = await getStudyClient().rpc('assign_participant', {
