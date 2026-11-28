@@ -5,6 +5,7 @@
   import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
   import { loadDatasetFromFile, loadDatasetFromUrl } from '$lib/utils/datasetLoader';
   import { datasetDisplayName, readCurrentDataset, setDataset } from '$lib/utils/datasetStore';
+  import TaskInstructionsModal from './TaskInstructionsModal.svelte';
   import { resolve } from '$app/paths';
   import { createEventDispatcher, onDestroy, onMount } from 'svelte';
 
@@ -178,37 +179,7 @@
 </div>
 
 {#if showTaskInstructions}
-  <div
-    class="modal is-active"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Current task instructions"
-  >
-    <div
-      class="modal-background"
-      role="button"
-      tabindex="0"
-      aria-label="Close task instructions"
-      on:click={closeTaskInstructions}
-      on:keydown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ' || event.key === 'Escape') {
-          closeTaskInstructions();
-        }
-      }}
-    ></div>
-    <div class="modal-card">
-      <header class="modal-card-head">
-        <p class="modal-card-title">Task {taskIndex + 1} of {taskCount}</p>
-        <button class="delete" aria-label="Close" on:click={closeTaskInstructions}></button>
-      </header>
-      <section class="modal-card-body">
-        <p>Task instructions will be added here.</p>
-      </section>
-      <footer class="modal-card-foot">
-        <button class="button" on:click={closeTaskInstructions}>Close</button>
-      </footer>
-    </div>
-  </div>
+  <TaskInstructionsModal {taskIndex} {taskCount} on:close={closeTaskInstructions} />
 {/if}
 
 <!-- Dataset modal -->
