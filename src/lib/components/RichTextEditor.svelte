@@ -2,6 +2,11 @@
   import { Editor, type JSONContent } from '@tiptap/core';
   import Image from '@tiptap/extension-image';
   import StarterKit from '@tiptap/starter-kit';
+  import Fa from 'svelte-fa';
+  import { faBold } from '@fortawesome/free-solid-svg-icons/faBold';
+  import { faItalic } from '@fortawesome/free-solid-svg-icons/faItalic';
+  import { faListOl } from '@fortawesome/free-solid-svg-icons/faListOl';
+  import { faListUl } from '@fortawesome/free-solid-svg-icons/faListUl';
   import { onMount, untrack } from 'svelte';
 
   let { content }: { content: JSONContent | null } = $props();
@@ -71,30 +76,38 @@
       <button
         class="button"
         type="button"
+        aria-label="Bold"
+        title="Bold"
         onclick={() => editor?.chain().focus().toggleBold().run()}
       >
-        Bold
+        <Fa icon={faBold} aria-hidden="true" />
       </button>
       <button
         class="button"
         type="button"
+        aria-label="Italic"
+        title="Italic"
         onclick={() => editor?.chain().focus().toggleItalic().run()}
       >
-        Italic
+        <Fa icon={faItalic} aria-hidden="true" />
       </button>
       <button
         class="button"
         type="button"
+        aria-label="Bulleted list"
+        title="Bulleted list"
         onclick={() => editor?.chain().focus().toggleBulletList().run()}
       >
-        Bulleted list
+        <Fa icon={faListUl} aria-hidden="true" />
       </button>
       <button
         class="button"
         type="button"
+        aria-label="Numbered list"
+        title="Numbered list"
         onclick={() => editor?.chain().focus().toggleOrderedList().run()}
       >
-        Numbered list
+        <Fa icon={faListOl} aria-hidden="true" />
       </button>
     </div>
   {/if}
@@ -117,6 +130,19 @@
   .rich-text-editor :global(.tiptap) {
     min-height: 10rem;
     outline: none;
+  }
+
+  .rich-text-editor :global(.tiptap ul),
+  .rich-text-editor :global(.tiptap ol) {
+    padding-left: 1.5rem;
+  }
+
+  .rich-text-editor :global(.tiptap ul) {
+    list-style-type: disc;
+  }
+
+  .rich-text-editor :global(.tiptap ol) {
+    list-style-type: decimal;
   }
 
   .rich-text-editor :global(.tiptap img) {
