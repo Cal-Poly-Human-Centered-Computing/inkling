@@ -6,6 +6,51 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+test('copies the public start link for a study', async () => {
+  const studyId = '00000000-0000-4000-8000-000000000001';
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText }
+  });
+  const screen = await render(AdminPage, {
+    params: {},
+    data: {
+      user: null,
+      studies: [
+        {
+          id: studyId,
+          name: 'Study',
+          description: null,
+          enrollment_open: false,
+          access_code: null,
+          created_at: '',
+          updated_at: '',
+          tasks: []
+        }
+      ]
+    },
+    form: null
+  });
+
+  const studyLinkInput = screen.container.querySelector<HTMLInputElement>(
+    '[aria-label="Study link for Study"]'
+  );
+  expect(studyLinkInput?.readOnly).toBe(true);
+  expect(studyLinkInput?.value).toBe(`${window.location.origin}/study/start?study=${studyId}`);
+  screen.container.querySelector<HTMLButtonElement>('[aria-label="Copy link to Study"]')?.click();
+  await expect
+    .poll(() => writeText.mock.calls[0]?.[0])
+    .toBe(`${window.location.origin}/study/start?study=${studyId}`);
+  await expect
+    .poll(() => screen.container.querySelector('[aria-label="Study link copied"]'))
+    .not.toBeNull();
+  expect(screen.container.querySelector('[aria-label="Study link copied"]')?.classList).toContain(
+    'is-success'
+  );
+  screen.unmount();
+});
+
 test('dragging a task row updates order and submits the new task list', async () => {
   const studyId = '00000000-0000-4000-8000-000000000001';
   const firstTaskId = '00000000-0000-4000-8000-000000000002';

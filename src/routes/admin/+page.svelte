@@ -1,6 +1,11 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
+  import { browser } from '$app/environment';
   import { resolve } from '$app/paths';
+  import { page } from '$app/state';
+  import Fa from 'svelte-fa';
+  import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+  import { faCopy } from '@fortawesome/free-solid-svg-icons/faCopy';
   import { tick } from 'svelte';
   import type { PageProps } from './$types';
 
@@ -8,6 +13,41 @@
   type Task = (typeof data.studies)[number]['tasks'][number];
   let taskOrders = $state<Record<string, Task[]>>({});
   let draggedTaskId = $state('');
+  let copiedStudyId = $state('');
+  let copyError = $state('');
+
+  function studyLink(studyId: string) {
+    const pageOrigin = page.url?.origin;
+    const origin =
+      pageOrigin && pageOrigin !== 'null'
+        ? pageOrigin
+        : browser
+          ? window.location.origin
+          : undefined;
+    const path = resolve('/study/start');
+    if (!origin) {
+      return `${path}?${new URLSearchParams({ study: studyId }).toString()}`;
+    }
+
+    const link = new URL(path, origin);
+    link.searchParams.set('study', studyId);
+    return link.toString();
+  }
+
+  async function copyStudyLink(studyId: string) {
+    copyError = '';
+    try {
+      await navigator.clipboard.writeText(studyLink(studyId));
+      copiedStudyId = studyId;
+      window.setTimeout(() => {
+        if (copiedStudyId === studyId) copiedStudyId = '';
+      }, 2000);
+    } catch (error) {
+      console.error('Failed to copy study link:', error);
+      copiedStudyId = '';
+      copyError = 'Could not copy the study link. Check clipboard permissions and try again.';
+    }
+  }
 
   async function dropTask(event: DragEvent, studyId: string) {
     event.preventDefault();
@@ -96,7 +136,44 @@
       {:else}
         {#each data.studies as study (study.id)}
           <article class="box" id={`study-${study.id}`}>
-            <h3 class="title is-5">{study.name}</h3>
+            <div class="is-flex is-align-items-center is-justify-content-space-between mb-4">
+              <h3 class="title is-5 mb-0">{study.name}</h3>
+              <div class="field has-addons mb-0 study-link-control">
+                <div class="control">
+                  <input
+                    class="input is-small"
+                    type="text"
+                    value={studyLink(study.id)}
+                    title={studyLink(study.id)}
+                    aria-label="Study link for {study.name}"
+                    readonly
+                  />
+                </div>
+                <div class="control">
+                  <button
+                    class="button is-small"
+                    class:is-success={copiedStudyId === study.id}
+                    type="button"
+                    aria-label={copiedStudyId === study.id
+                      ? 'Study link copied'
+                      : `Copy link to ${study.name}`}
+                    title={copiedStudyId === study.id ? 'Copied' : 'Copy link'}
+                    onclick={() => copyStudyLink(study.id)}
+                  >
+                    <span class="icon is-small">
+                      {#if copiedStudyId === study.id}
+                        <Fa icon={faCheck} aria-hidden="true" />
+                      {:else}
+                        <Fa icon={faCopy} aria-hidden="true" />
+                      {/if}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+            {#if copyError}
+              <p class="help is-danger mb-3" role="alert">{copyError}</p>
+            {/if}
             {#if form?.action === 'update' && form.studyId === study.id}
               <p class="help is-danger mb-3">{form.message}</p>
             {/if}
@@ -230,6 +307,20 @@
 <style>
   .task-table td {
     padding: 0;
+  }
+
+  .study-link-control {
+    width: min(55vw, 30rem);
+  }
+
+  .study-link-control .control:first-child {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .study-link-control .input {
+    width: 100%;
+    text-overflow: clip;
   }
 
   .task-table .task-position {
