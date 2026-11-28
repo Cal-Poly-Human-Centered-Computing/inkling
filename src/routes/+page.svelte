@@ -9,12 +9,7 @@
   import { page } from '$app/state';
   import { resolve } from '$app/paths';
   // STUDY HOOK
-  import {
-    type Modality,
-    type StudyTask,
-    type StudyTaskSummary,
-    type TaskId
-  } from '$lib/study/config';
+  import { type Modality, type StudyTask, type StudyTaskSummary } from '$lib/study/config';
   import { createStudyTelemetry } from '$lib/study/telemetry';
   import { createStudyTaskRunner, type StudyTaskParticipant } from '$lib/study/taskRunner';
   import { createStudyHooks } from '$lib/study/hooks';
@@ -33,9 +28,6 @@
   let studyComplete = (page.data as { studyComplete?: boolean }).studyComplete ?? false;
 
   const telemetry = studyParticipant ? createStudyTelemetry(studyParticipant.study_id) : null;
-  let taskIndex = 0;
-  // STUDY HOOK
-  let taskId: TaskId | null = studyTasks[0]?.id ?? null;
   let currentTask: StudyTask | null = null;
   let taskKey = 0;
   let taskStarted = false;
@@ -95,7 +87,7 @@
     studyParticipant && telemetry
       ? createStudyHooks({
           telemetry,
-          getTaskId: () => taskId,
+          getTaskId: () => currentTask?.id ?? null,
           onNlSubmit: (text) => {
             nlPrompts = [...nlPrompts, text];
           }
@@ -113,8 +105,6 @@
           resumeTaskId,
           completed: studyComplete,
           onStateChange: (state) => {
-            taskIndex = state.taskIndex;
-            taskId = state.taskId;
             currentTask = state.currentTask;
             taskKey = state.taskKey;
             taskStarted = state.taskStarted;
@@ -243,8 +233,8 @@
       const resp = await fetch(applyUrl, {
         method: 'POST',
         headers:
-          studyMode && taskId
-            ? { 'Content-Type': 'application/json', 'X-Study-Task-Id': taskId }
+          studyMode && currentTask
+            ? { 'Content-Type': 'application/json', 'X-Study-Task-Id': currentTask.id }
             : { 'Content-Type': 'application/json' },
         body: JSON.stringify(bodyPayload)
       });
@@ -386,9 +376,8 @@
             <DatasetToolbar
               {applying}
               {studyMode}
-              {taskIndex}
               {taskCount}
-              taskId={taskId ?? ''}
+              {currentTask}
               onNext={() => void studyTask?.finish()}
               on:datasetAttached={handleDatasetAttached}
             ></DatasetToolbar>

@@ -14,8 +14,6 @@ export type StudyTaskParticipant = {
 };
 
 export type StudyTaskState = {
-  taskIndex: number;
-  taskId: TaskId | null;
   currentTask: StudyTask | null;
   taskKey: number;
   taskStarted: boolean;
@@ -41,14 +39,12 @@ export function createStudyTaskRunner(options: {
   const resumeIndex = options.resumeTaskId
     ? tasks.findIndex((task) => task.id === options.resumeTaskId)
     : -1;
-  const initialIndex = resumeIndex >= 0 ? resumeIndex : 0;
-  const initialTask = tasks[initialIndex];
+  let taskCursor = resumeIndex >= 0 ? resumeIndex : 0;
+  const initialTask = tasks[taskCursor];
   const state: StudyTaskState = {
-    taskIndex: initialIndex,
-    taskId: initialTask?.id ?? null,
     currentTask: null,
     taskKey: 0,
-    taskStarted: resumeIndex >= 0,
+    taskStarted: false,
     completed: options.completed ?? false,
     modalities: initialTask
       ? allowedModalities(initialTask, options.participant.study_group)
@@ -58,7 +54,7 @@ export function createStudyTaskRunner(options: {
   };
 
   function updateModalities() {
-    const task = tasks[state.taskIndex];
+    const task = tasks[taskCursor];
     state.modalities = task
       ? allowedModalities(task, options.participant.study_group)
       : ['code', 'sketch', 'nl'];
@@ -88,14 +84,15 @@ export function createStudyTaskRunner(options: {
   }
 
   async function beginCurrentTask() {
-    if (!state.taskId) return;
-    state.currentTask = await fetchCurrentTask(state.taskId);
+    const taskId = tasks[taskCursor]?.id;
+    if (!taskId) return;
+    state.currentTask = await fetchCurrentTask(taskId);
     options.resetState();
     state.taskStarted = true;
     state.taskKey += 1;
     publish();
     await options.telemetry.startTask(
-      state.taskId,
+      state.currentTask.id,
       options.getState(),
       options.participant.study_group,
       [...state.modalities]
@@ -104,7 +101,7 @@ export function createStudyTaskRunner(options: {
       await fetch(`/api/study/progress?study=${encodeURIComponent(options.participant.study_id)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ step: `task:${state.taskId}`, action: 'start' })
+        body: JSON.stringify({ step: `task:${state.currentTask.id}`, action: 'start' })
       });
     } catch {
       // Progress is best-effort.
@@ -112,13 +109,14 @@ export function createStudyTaskRunner(options: {
   }
 
   async function resume() {
-    if (!options.resumeTaskId || !state.taskId || state.completed) return;
-    state.currentTask = await fetchCurrentTask(state.taskId);
+    if (!options.resumeTaskId || !tasks[taskCursor] || state.completed) return;
+    state.currentTask = await fetchCurrentTask(tasks[taskCursor].id);
     options.resetState();
+    state.taskStarted = true;
     state.taskKey += 1;
     publish();
     await options.telemetry.startTask(
-      state.taskId,
+      state.currentTask.id,
       options.getState(),
       options.participant.study_group,
       [...state.modalities]
@@ -127,7 +125,7 @@ export function createStudyTaskRunner(options: {
       await fetch(`/api/study/progress?study=${encodeURIComponent(options.participant.study_id)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ step: `task:${state.taskId}`, action: 'start' })
+        body: JSON.stringify({ step: `task:${state.currentTask.id}`, action: 'start' })
       });
     } catch {
       // Progress is best-effort.
@@ -135,20 +133,23 @@ export function createStudyTaskRunner(options: {
   }
 
   async function finish() {
-    if (!state.taskId) return;
-    await options.telemetry.finishTask(state.taskId, options.getState());
+    const currentTask = state.currentTask;
+    if (!currentTask) return;
+    await options.telemetry.finishTask(currentTask.id, options.getState());
     try {
       await fetch(`/api/study/progress?study=${encodeURIComponent(options.participant.study_id)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ step: `task:${state.taskId}`, action: 'complete' })
+        body: JSON.stringify({ step: `task:${currentTask.id}`, action: 'complete' })
       });
     } catch {
       // Progress is best-effort.
     }
-    if (state.taskIndex < tasks.length - 1) {
-      state.taskIndex += 1;
-      state.taskId = tasks[state.taskIndex].id;
+    if (taskCursor < tasks.length - 1) {
+      taskCursor += 1;
+      state.currentTask = null;
+      state.taskStarted = false;
+      publish();
       await beginCurrentTask();
     } else {
       state.completed = true;

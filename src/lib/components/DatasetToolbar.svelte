@@ -8,6 +8,7 @@
   import TaskInstructionsModal from './TaskInstructionsModal.svelte';
   import { resolve } from '$app/paths';
   import { createEventDispatcher, onDestroy, onMount } from 'svelte';
+  import type { StudyTask } from '$lib/study/config';
 
   const dispatch = createEventDispatcher();
 
@@ -43,9 +44,8 @@
   // editor state
   export let applying: boolean = false;
   export let studyMode: boolean = false;
-  export let taskIndex: number = 0;
   export let taskCount: number = 0;
-  export let taskId: string = '';
+  export let currentTask: StudyTask | null = null;
   export let onNext: () => void = () => {};
 
   let showTaskInstructions = false;
@@ -155,7 +155,7 @@
     </button>
   </div>
 
-  {#if studyMode}
+  {#if studyMode && currentTask}
     <div class="study-actions">
       <button
         class="button"
@@ -163,23 +163,23 @@
         title="Current task instructions"
         on:click={() => (showTaskInstructions = true)}
       >
-        <Fa icon={faCircleInfo} />&nbsp;Task {taskIndex + 1}
+        <Fa icon={faCircleInfo} />&nbsp;Task {currentTask.position}
       </button>
       <button
         class="button next-button"
         aria-label="Next"
-        title={taskIndex === taskCount - 1 ? 'Finish' : 'Next'}
+        title={currentTask.position === taskCount ? 'Finish' : 'Next'}
         on:click={onNext}
         disabled={applying}
       >
-        {taskIndex === taskCount - 1 ? 'Finish' : 'Next'}&nbsp;<Fa icon={faArrowRight} />
+        {currentTask.position === taskCount ? 'Finish' : 'Next'}&nbsp;<Fa icon={faArrowRight} />
       </button>
     </div>
   {/if}
 </div>
 
-{#if showTaskInstructions}
-  <TaskInstructionsModal {taskIndex} {taskCount} on:close={closeTaskInstructions} />
+{#if showTaskInstructions && currentTask}
+  <TaskInstructionsModal {taskCount} {currentTask} on:close={closeTaskInstructions} />
 {/if}
 
 <!-- Dataset modal -->

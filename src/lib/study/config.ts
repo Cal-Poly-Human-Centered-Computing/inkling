@@ -1,3 +1,5 @@
+import type { JSONContent } from '@tiptap/core';
+
 export type TaskId = string;
 export type StudyGroup = 'sketch' | 'nl';
 export type Modality = 'code' | 'sketch' | 'nl';
@@ -11,7 +13,7 @@ export type StudyTaskSummary = {
 
 export type StudyTask = StudyTaskSummary & {
   study_id: string;
-  description: unknown | null;
+  description: JSONContent | null;
   starting_code: string | null;
   dataset_url: string | null;
   dataset_text: string | null;
