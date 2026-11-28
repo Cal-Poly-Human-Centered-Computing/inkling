@@ -24,7 +24,8 @@ type PendingEvent = StudyEvent & { seq: number; client_ts: string };
 const FLUSH_MS = 2000;
 const MAX_BATCH = 200;
 
-export function createStudyTelemetry() {
+export function createStudyTelemetry(studyId: string) {
+  const studyQuery = `?study=${encodeURIComponent(studyId)}`;
   let activeTask: TaskId | null = null;
   let nextSeq = 1;
   let queue: PendingEvent[] = [];
@@ -40,7 +41,7 @@ export function createStudyTelemetry() {
 
   async function resume(taskId: TaskId) {
     try {
-      const response = await fetch('/api/study/events', {
+      const response = await fetch(`/api/study/events${studyQuery}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ task_id: taskId, events: [] })
@@ -67,7 +68,7 @@ export function createStudyTelemetry() {
     const batch = queue.slice(0, MAX_BATCH);
     flushPromise = (async () => {
       try {
-        const response = await fetch('/api/study/events', {
+        const response = await fetch(`/api/study/events${studyQuery}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ task_id: taskId, events: batch }),
@@ -114,7 +115,7 @@ export function createStudyTelemetry() {
       payload: { group, allowed_modalities: allowedModalities }
     });
     try {
-      await fetch('/api/study/snapshots', {
+      await fetch(`/api/study/snapshots${studyQuery}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -137,7 +138,7 @@ export function createStudyTelemetry() {
     if (startState) devCheckReplay(startState, taskEvents, state as ReplayState);
     await flush();
     try {
-      await fetch('/api/study/snapshots', {
+      await fetch(`/api/study/snapshots${studyQuery}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

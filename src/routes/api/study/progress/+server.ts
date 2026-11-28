@@ -4,7 +4,10 @@ import { parseObjectBody, parseTaskProgressStep } from '$lib/server/study/valida
 
 export const POST: RequestHandler = async (event) => {
   try {
-    const { participant } = await requireParticipant(event.locals);
+    const { participant } = await requireParticipant(
+      event.locals,
+      event.url.searchParams.get('study')
+    );
     const body = parseObjectBody(await event.request.json().catch(() => null));
     if (typeof body.step !== 'string' || !body.step.trim() || body.step.length > 128) {
       throw error(400, 'step must be a non-empty string of at most 128 characters.');

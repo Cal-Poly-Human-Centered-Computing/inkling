@@ -43,11 +43,11 @@ export function getStudyClient() {
   return getServiceClient();
 }
 
-export async function getParticipant(userId: string, studyId?: string): Promise<Participant | null> {
-  let query = getServiceClient()
-    .from('participants')
-    .select('*')
-    .eq('user_id', userId);
+export async function getParticipant(
+  userId: string,
+  studyId?: string
+): Promise<Participant | null> {
+  let query = getServiceClient().from('participants').select('*').eq('user_id', userId);
   if (studyId) query = query.eq('study_id', studyId);
   const { data, error: queryError } = await query.maybeSingle();
   if (queryError) throw queryError;
@@ -91,12 +91,16 @@ export async function taskBelongsToStudy(taskId: string, studyId: string): Promi
   return data !== null;
 }
 
-export async function requireParticipant(locals: App.Locals): Promise<{
+export async function requireParticipant(
+  locals: App.Locals,
+  studyId: unknown
+): Promise<{
   user: NonNullable<App.Locals['user']>;
   participant: Participant;
 }> {
   if (!locals.user) throw error(401, 'You must be signed in.');
-  const participant = await getParticipant(locals.user.id);
+  if (!isUuid(studyId)) throw error(400, 'A valid study id is required.');
+  const participant = await getParticipant(locals.user.id, studyId);
   if (!participant) throw error(403, 'You are not enrolled in the study.');
   return { user: locals.user, participant };
 }

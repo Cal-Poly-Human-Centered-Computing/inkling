@@ -200,8 +200,10 @@ export function createStudyCallObserver() {
       const event = getRequestEvent();
       const user = event.locals.user;
       if (!user || event.cookies.get('study-flow') !== '1') return;
+      const studyId = new URL(event.request.url).searchParams.get('study');
+      if (!isUuid(studyId)) return;
       const task = (async () => {
-        const participant = await getParticipant(user.id);
+        const participant = await getParticipant(user.id, studyId);
         if (!participant) return;
 
         const headerTask = event.request.headers.get('x-study-task-id');

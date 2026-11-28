@@ -27,7 +27,7 @@
   const resumeTaskId = (page.data as { resumeTaskId?: string | null }).resumeTaskId;
   let studyComplete = (page.data as { studyComplete?: boolean }).studyComplete ?? false;
 
-  const telemetry = studyParticipant ? createStudyTelemetry() : null;
+  const telemetry = studyParticipant ? createStudyTelemetry(studyParticipant.study_id) : null;
   let taskIndex = 0;
   // STUDY HOOK
   let taskId: TaskId | null = studyTasks[0]?.id ?? null;
@@ -229,7 +229,11 @@
         renderedVis: canvasViewRef.renderedVisPresent()
       };
       // STUDY HOOK
-      const resp = await fetch('/api/apply-changes', {
+      const applyUrl = new URL('/api/apply-changes', window.location.origin);
+      if (studyMode && studyParticipant) {
+        applyUrl.searchParams.set('study', studyParticipant.study_id);
+      }
+      const resp = await fetch(applyUrl, {
         method: 'POST',
         headers:
           studyMode && taskId

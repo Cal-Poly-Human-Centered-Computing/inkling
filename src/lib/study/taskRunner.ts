@@ -8,6 +8,7 @@ import {
 import type { createStudyTelemetry } from './telemetry';
 
 export type StudyTaskParticipant = {
+  study_id: string;
   study_group: StudyGroup;
 };
 
@@ -86,7 +87,7 @@ export function createStudyTaskRunner(options: {
       [...state.modalities]
     );
     try {
-      await fetch('/api/study/progress', {
+      await fetch(`/api/study/progress?study=${encodeURIComponent(options.participant.study_id)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ step: `task:${state.taskId}`, action: 'start' })
@@ -108,7 +109,7 @@ export function createStudyTaskRunner(options: {
       [...state.modalities]
     );
     try {
-      await fetch('/api/study/progress', {
+      await fetch(`/api/study/progress?study=${encodeURIComponent(options.participant.study_id)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ step: `task:${state.taskId}`, action: 'start' })
@@ -122,7 +123,7 @@ export function createStudyTaskRunner(options: {
     if (!state.taskId) return;
     await options.telemetry.finishTask(state.taskId, options.getState());
     try {
-      await fetch('/api/study/progress', {
+      await fetch(`/api/study/progress?study=${encodeURIComponent(options.participant.study_id)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ step: `task:${state.taskId}`, action: 'complete' })

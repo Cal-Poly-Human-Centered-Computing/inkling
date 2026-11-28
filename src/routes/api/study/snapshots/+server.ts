@@ -11,7 +11,10 @@ import {
 
 export const POST: RequestHandler = async (event) => {
   try {
-    const { participant } = await requireParticipant(event.locals);
+    const { participant } = await requireParticipant(
+      event.locals,
+      event.url.searchParams.get('study')
+    );
     const body = parseObjectBody(await event.request.json().catch(() => null));
     const taskId = parseTaskId(body.task_id);
     if (!(await taskBelongsToStudy(taskId, participant.study_id))) {

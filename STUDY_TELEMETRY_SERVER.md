@@ -20,13 +20,16 @@ so `emailRedirectTo` carries the access code as `study_code` alongside `study`.
 `/auth/study-callback` exchanges the Supabase code and redirects to
 `/study/start?study=<STUDY_UUID>&code=<STUDY_ACCESS_CODE>`.
 
-`GET /study/start` and `POST /api/study/enroll` require a signed-in user. The
+`GET /study/start` and `POST /api/study/enroll` require a signed-in user. After
+enrollment, `/study/start` redirects to `/study?study=<STUDY_UUID>`. The study
+page and its telemetry requests retain that query parameter to select the
+participant row when one user participates in multiple studies. The
 study UUID must be a valid UUID from the link/request; the server does not
 guess a study. An existing participant for that same study continues without
-an access-code check. A participant already enrolled in another study gets a
-clear conflict outcome. For a new participant, the server reads that study's
-`access_code`; a non-null value must match the supplied code using a
-constant-time comparison. The server then calls
+an access-code check. Users may participate in multiple studies, with a
+separate participant row for each study. For a new participant, the server
+checks the study's `access_code`; a non-null value must match the supplied code
+using a constant-time comparison. The server then calls
 `assign_participant(p_user_id, p_study_id)`. Enrollment-open state is checked
 by the database function, not an environment variable.
 

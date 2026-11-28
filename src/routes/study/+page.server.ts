@@ -1,7 +1,7 @@
 import { getStudyClient, getTaskSummaries, requireParticipant } from '$lib/server/study';
 
-export async function load({ locals }) {
-  const { participant } = await requireParticipant(locals);
+export async function load({ locals, url }) {
+  const { participant } = await requireParticipant(locals, url.searchParams.get('study'));
   const tasks = await getTaskSummaries(participant.study_id);
   const { data, error } = await getStudyClient()
     .from('progress')
