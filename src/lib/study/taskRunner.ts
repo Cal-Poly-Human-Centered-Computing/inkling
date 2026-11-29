@@ -7,6 +7,7 @@ import {
   type TaskId
 } from './config';
 import type { createStudyTelemetry } from './telemetry';
+import type { ReplayState } from './replay';
 
 export type StudyTaskParticipant = {
   study_id: string;
@@ -29,7 +30,8 @@ export function createStudyTaskRunner(options: {
   participant: StudyTaskParticipant;
   tasks: StudyTaskSummary[];
   telemetry: TaskTelemetry;
-  getState: () => unknown;
+  getState: () => ReplayState;
+  waitForInitialContents?: () => Promise<void>;
   resetState: () => void;
   onStateChange: (state: StudyTaskState) => void;
   resumeTaskId?: string | null;
@@ -91,6 +93,7 @@ export function createStudyTaskRunner(options: {
     state.taskStarted = true;
     state.taskKey += 1;
     publish();
+    await options.waitForInitialContents?.();
     await options.telemetry.startTask(
       state.currentTask.id,
       options.getState(),

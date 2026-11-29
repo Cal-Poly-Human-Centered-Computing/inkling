@@ -101,6 +101,10 @@
           tasks: studyTasks,
           telemetry,
           getState: studyState,
+          waitForInitialContents: async () => {
+            await tick();
+            await codeEditorRef?.waitUntilInitialContents();
+          },
           resetState: resetStudyState,
           resumeTaskId,
           completed: studyComplete,

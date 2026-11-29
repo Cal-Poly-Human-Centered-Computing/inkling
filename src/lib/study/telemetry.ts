@@ -98,7 +98,7 @@ export function createStudyTelemetry(studyId: string) {
 
   async function startTask(
     taskId: TaskId,
-    state: unknown,
+    state: ReplayState,
     group: string,
     allowedModalities: string[]
   ) {
@@ -116,7 +116,7 @@ export function createStudyTelemetry(studyId: string) {
           seq: 0,
           reason: 'start',
           client_ts: new Date().toISOString(),
-          state
+          state: { code: state.code }
         }),
         keepalive: true
       });
@@ -125,25 +125,25 @@ export function createStudyTelemetry(studyId: string) {
     }
   }
 
-  async function resumeTask(taskId: TaskId, state: unknown) {
+  async function resumeTask(taskId: TaskId, state: ReplayState) {
     await prepareTask(taskId, state);
   }
 
-  async function prepareTask(taskId: TaskId, state: unknown) {
+  async function prepareTask(taskId: TaskId, state: ReplayState) {
     await flush();
     activeTask = null;
     nextSeq = 1;
     queue = [];
-    startState = state as ReplayState;
+    startState = state;
     taskEvents = [];
     await resume(taskId);
     activeTask = taskId;
   }
 
-  async function finishTask(taskId: TaskId, state: unknown) {
+  async function finishTask(taskId: TaskId, state: ReplayState) {
     if (!isActive(taskId)) return;
     logEvent(taskId, { event_type: 'task_end', payload: { reason: 'finish' } });
-    if (startState) devCheckReplay(startState, taskEvents, state as ReplayState);
+    if (startState) devCheckReplay(startState, taskEvents, state);
     await flush();
     try {
       await fetch(`/api/study/snapshots${studyQuery}`, {
@@ -154,7 +154,7 @@ export function createStudyTelemetry(studyId: string) {
           seq: Math.max(0, nextSeq - 1),
           reason: 'end',
           client_ts: new Date().toISOString(),
-          state
+          state: { code: state.code }
         }),
         keepalive: true
       });

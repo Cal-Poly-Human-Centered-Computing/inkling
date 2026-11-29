@@ -16,6 +16,10 @@
   import '../../app.css';
 
   const dispatch = createEventDispatcher();
+  let resolveInitialContents!: () => void;
+  const initialContentsReady = new Promise<void>((resolve) => {
+    resolveInitialContents = resolve;
+  });
   export let onStudyCodeChange:
     ((changes: unknown, source: 'user' | 'llm', code: string) => void) | undefined = undefined;
   let editorContainer: HTMLDivElement | null = null;
@@ -46,6 +50,10 @@
 
   /** Stops saving the spec to localStorage; set once the editor has restored the saved spec. */
   let unsubscribeSave: (() => void) | null = null;
+
+  export function waitUntilInitialContents() {
+    return initialContentsReady;
+  }
 
   function applyServerDiffDecorations(prevText: string, newText: string) {
     if (!editorModel || !monaco) return;
@@ -394,6 +402,7 @@
 
     codeStore.set(initialContents);
     specHistory.push(initialContents);
+    resolveInitialContents();
 
     await createEditor();
   }

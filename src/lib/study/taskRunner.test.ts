@@ -52,7 +52,7 @@ describe('createStudyTaskRunner', () => {
         participant: { study_id: studyId, study_group: 'sketch' },
         tasks: [{ id: taskId, position: 1, title: 'Task', restricted: false }],
         telemetry,
-        getState: () => ({}),
+        getState: () => ({ code: '', canvas: { objects: [] }, nl: [] }),
         resetState: vi.fn(),
         onStateChange: vi.fn(),
         resumeTaskId
@@ -68,7 +68,7 @@ describe('createStudyTaskRunner', () => {
     expect(startRunner.state.currentTask).toEqual(task);
     expect(telemetry.startTask).toHaveBeenCalledExactlyOnceWith(
       taskId,
-      {},
+      { code: '', canvas: { objects: [] }, nl: [] },
       'sketch',
       ['code', 'sketch', 'nl']
     );
@@ -88,7 +88,11 @@ describe('createStudyTaskRunner', () => {
     expect(resumedTaskFetches).toHaveLength(1);
     expect(resumedTaskFetches[0][0]).toBe(`/api/study/task/${taskId}?study=${studyId}`);
     expect(resumeRunner.state.currentTask).toEqual(task);
-    expect(telemetry.resumeTask).toHaveBeenCalledExactlyOnceWith(taskId, {});
+    expect(telemetry.resumeTask).toHaveBeenCalledExactlyOnceWith(taskId, {
+      code: '',
+      canvas: { objects: [] },
+      nl: []
+    });
     expect(telemetry.startTask).not.toHaveBeenCalled();
     expect(
       fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/study/progress'))
