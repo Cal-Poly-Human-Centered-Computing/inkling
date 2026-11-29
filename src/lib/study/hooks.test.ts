@@ -1,0 +1,22 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createStudyHooks } from './hooks';
+
+describe('study hooks', () => {
+  it('logs the code returned by an applied LLM response', () => {
+    const telemetry = { logEvent: vi.fn() };
+    const taskId = '00000000-0000-4000-8000-000000000002';
+    const llmCallId = 'call-123';
+    const code = '{"data":{"name":"dataset"},"mark":"bar"}';
+    const hooks = createStudyHooks({
+      telemetry,
+      getTaskId: () => taskId
+    });
+
+    hooks.llmApplied(code, llmCallId);
+
+    expect(telemetry.logEvent).toHaveBeenCalledExactlyOnceWith(taskId, {
+      event_type: 'llm_result_applied',
+      payload: { code, llm_call_id: llmCallId }
+    });
+  });
+});

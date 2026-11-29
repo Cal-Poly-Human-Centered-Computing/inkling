@@ -13,7 +13,7 @@ export type StudyEvent =
   | { event_type: 'nl_submit'; payload: { text: string; llm_call_id: string | null } }
   | {
       event_type: 'llm_result_applied';
-      payload: { changes: unknown; llm_call_id: string | null; source: 'llm' };
+      payload: { code: string; llm_call_id: string | null };
     }
   | { event_type: 'undo' | 'redo'; payload: { target_seq: number | null } }
   | { event_type: 'tool_switch'; payload: { tool: string } }

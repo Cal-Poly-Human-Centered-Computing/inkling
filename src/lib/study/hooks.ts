@@ -4,7 +4,7 @@ import type { StudyEvent, createStudyTelemetry } from './telemetry';
 type TaskTelemetry = ReturnType<typeof createStudyTelemetry>;
 
 export function createStudyHooks(options: {
-  telemetry: TaskTelemetry;
+  telemetry: Pick<TaskTelemetry, 'logEvent'>;
   getTaskId: () => TaskId | null;
   onNlSubmit?: (text: string) => void;
 }) {
@@ -36,10 +36,10 @@ export function createStudyHooks(options: {
     log({ event_type: 'nl_submit', payload: { text, llm_call_id: llmCallId } });
   }
 
-  function llmApplied(changes: unknown, llmCallId: string | null) {
+  function llmApplied(code: string, llmCallId: string | null) {
     log({
       event_type: 'llm_result_applied',
-      payload: { changes, llm_call_id: llmCallId, source: 'llm' }
+      payload: { code, llm_call_id: llmCallId }
     });
   }
 
