@@ -32,7 +32,6 @@ export function createStudyTelemetry(studyId: string) {
   let queue: PendingEvent[] = [];
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
   let flushPromise: Promise<void> | null = null;
-  let resumePromise = Promise.resolve();
   let startState: ReplayState | null = null;
   let taskEvents: Array<{ event_type: string; payload: unknown }> = [];
 
@@ -103,14 +102,7 @@ export function createStudyTelemetry(studyId: string) {
     group: string,
     allowedModalities: string[]
   ) {
-    await flush();
-    activeTask = taskId;
-    nextSeq = 1;
-    queue = [];
-    startState = state as ReplayState;
-    taskEvents = [];
-    resumePromise = resume(taskId);
-    await resumePromise;
+    await prepareTask(taskId, state);
     logEvent(taskId, {
       event_type: 'task_start',
       payload: { group, allowed_modalities: allowedModalities }
@@ -131,6 +123,21 @@ export function createStudyTelemetry(studyId: string) {
     } catch {
       // Snapshot delivery is best-effort.
     }
+  }
+
+  async function resumeTask(taskId: TaskId, state: unknown) {
+    await prepareTask(taskId, state);
+  }
+
+  async function prepareTask(taskId: TaskId, state: unknown) {
+    await flush();
+    activeTask = null;
+    nextSeq = 1;
+    queue = [];
+    startState = state as ReplayState;
+    taskEvents = [];
+    await resume(taskId);
+    activeTask = taskId;
   }
 
   async function finishTask(taskId: TaskId, state: unknown) {
@@ -170,5 +177,5 @@ export function createStudyTelemetry(studyId: string) {
     });
   }
 
-  return { logEvent, startTask, finishTask, flush, isActive };
+  return { logEvent, startTask, resumeTask, finishTask, flush, isActive };
 }

@@ -115,21 +115,7 @@ export function createStudyTaskRunner(options: {
     state.taskStarted = true;
     state.taskKey += 1;
     publish();
-    await options.telemetry.startTask(
-      state.currentTask.id,
-      options.getState(),
-      options.participant.study_group,
-      [...state.modalities]
-    );
-    try {
-      await fetch(`/api/study/progress?study=${encodeURIComponent(options.participant.study_id)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ step: `task:${state.currentTask.id}`, action: 'start' })
-      });
-    } catch {
-      // Progress is best-effort.
-    }
+    await options.telemetry.resumeTask(state.currentTask.id, options.getState());
   }
 
   async function finish() {

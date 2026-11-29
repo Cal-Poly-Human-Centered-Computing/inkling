@@ -9,6 +9,7 @@ describe('createStudyTaskRunner', () => {
   const telemetry = {
     logEvent: vi.fn(),
     startTask: vi.fn().mockResolvedValue(undefined),
+    resumeTask: vi.fn().mockResolvedValue(undefined),
     finishTask: vi.fn().mockResolvedValue(undefined),
     flush: vi.fn().mockResolvedValue(undefined),
     isActive: vi.fn()
@@ -27,7 +28,7 @@ describe('createStudyTaskRunner', () => {
     vi.unstubAllGlobals();
   });
 
-  it('fetches the current task when starting or resuming it', async () => {
+  it('starts fresh tasks and resumes existing tasks without logging a start', async () => {
     const task = {
       id: taskId,
       study_id: studyId,
@@ -57,22 +58,40 @@ describe('createStudyTaskRunner', () => {
         resumeTaskId
       });
 
-    let startedState: unknown;
-    let resumedState: unknown;
     const startRunner = createRunner();
     const resumeRunner = createRunner(taskId);
     await startRunner.begin();
-    await resumeRunner.resume();
-    startedState = startRunner.state.currentTask;
-    resumedState = resumeRunner.state.currentTask;
-
     const taskFetches = fetchMock.mock.calls.filter(([url]) =>
       String(url).startsWith('/api/study/task/')
     );
-    expect(taskFetches).toHaveLength(2);
     expect(taskFetches[0][0]).toBe(`/api/study/task/${taskId}?study=${studyId}`);
-    expect(taskFetches[1][0]).toBe(`/api/study/task/${taskId}?study=${studyId}`);
-    expect(startedState).toEqual(task);
-    expect(resumedState).toEqual(task);
+    expect(startRunner.state.currentTask).toEqual(task);
+    expect(telemetry.startTask).toHaveBeenCalledExactlyOnceWith(
+      taskId,
+      {},
+      'sketch',
+      ['code', 'sketch', 'nl']
+    );
+    expect(telemetry.resumeTask).not.toHaveBeenCalled();
+    expect(
+      fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/study/progress'))
+    ).toHaveLength(1);
+
+    telemetry.startTask.mockClear();
+    telemetry.resumeTask.mockClear();
+    fetchMock.mockClear();
+
+    await resumeRunner.resume();
+    const resumedTaskFetches = fetchMock.mock.calls.filter(([url]) =>
+      String(url).startsWith('/api/study/task/')
+    );
+    expect(resumedTaskFetches).toHaveLength(1);
+    expect(resumedTaskFetches[0][0]).toBe(`/api/study/task/${taskId}?study=${studyId}`);
+    expect(resumeRunner.state.currentTask).toEqual(task);
+    expect(telemetry.resumeTask).toHaveBeenCalledExactlyOnceWith(taskId, {});
+    expect(telemetry.startTask).not.toHaveBeenCalled();
+    expect(
+      fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/study/progress'))
+    ).toHaveLength(0);
   });
 });
