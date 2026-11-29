@@ -393,21 +393,21 @@
           </div>
 
           <!-- Chatbox pinned to bottom -->
-          <div style="flex:0 0 auto; margin-top:0.5rem;">
-            {#if canNl}
+          {#if canNl}
+            <div style="flex:0 0 auto; margin-top:0.5rem;">
               <ChatBox
-                bind:message
-                sending={applying}
-                canSend={hasDataset}
-                onStudySubmit={studyMode
+                      bind:message
+                      sending={applying}
+                      canSend={hasDataset}
+                      onStudySubmit={studyMode
                   ? (text) => {
                       message = text;
                     }
                   : undefined}
-                on:send={handleApplyChanges}
+                      on:send={handleApplyChanges}
               />
-            {/if}
-          </div>
+            </div>
+          {/if}
         </div>
 
         <div
@@ -427,27 +427,26 @@
           </div>
 
           <!-- Canvas / visualization area -->
-          {#if canSketch}
-            <div style="flex:1 1 auto; min-height:0;">
-              <CanvasView
-                bind:this={canvasViewRef}
-                bind:historyIndex
-                bind:historyStacks
-                {applying}
-                onStudyStroke={studyMode
+          <div style="flex:1 1 auto; min-height:0;">
+            <CanvasView
+                    bind:this={canvasViewRef}
+                    bind:historyIndex
+                    bind:historyStacks
+                    {applying}
+                    bind:canSketch
+                    onStudyStroke={studyMode
                   ? (type, stroke) => {
                       studyHooks?.stroke(type, stroke);
                     }
                   : undefined}
-                onStudyHistory={studyMode
+                    onStudyHistory={studyMode
                   ? (type, targetSeq) => {
                       studyHooks?.history(type, targetSeq);
                     }
                   : undefined}
-                onStudyTool={studyMode ? (tool) => studyHooks?.tool(tool) : undefined}
-              />
-            </div>
-          {/if}
+                    onStudyTool={studyMode ? (tool) => studyHooks?.tool(tool) : undefined}
+            />
+          </div>
         </div>
       </div>
     </div>
