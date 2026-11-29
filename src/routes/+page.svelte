@@ -59,7 +59,6 @@
   let historyIndex = -1;
 
   let message = '';
-  let nlPrompts: string[] = [];
 
   function resetStudyState() {
     try {
@@ -70,7 +69,6 @@
     }
     codeStore.set('');
     observationsStore.set(null);
-    nlPrompts = [];
     historyStacks = [];
     historyIndex = -1;
   }
@@ -78,8 +76,7 @@
   function studyState() {
     return {
       code: get(codeStore),
-      canvas: canvasViewRef?.getStudyState?.() ?? { objects: [] },
-      nl: [...nlPrompts]
+      canvas: canvasViewRef?.getStudyState?.() ?? { objects: [] }
     };
   }
 
@@ -87,10 +84,7 @@
     studyParticipant && telemetry
       ? createStudyHooks({
           telemetry,
-          getTaskId: () => currentTask?.id ?? null,
-          onNlSubmit: (text) => {
-            nlPrompts = [...nlPrompts, text];
-          }
+          getTaskId: () => currentTask?.id ?? null
         })
       : null;
 
@@ -178,9 +172,6 @@
     // Read the chat text before any await: the chat box clears itself right after dispatching Enter
     const chatMessage = message.trim() || null;
     const llmCallId = studyMode && typeof crypto !== 'undefined' ? crypto.randomUUID() : null;
-    if (studyMode && chatMessage) {
-      studyHooks?.nlSubmit(chatMessage, llmCallId);
-    }
 
     try {
       // Export the canvas only if something has been drawn on it

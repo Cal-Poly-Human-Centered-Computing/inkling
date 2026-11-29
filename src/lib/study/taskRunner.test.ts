@@ -52,7 +52,7 @@ describe('createStudyTaskRunner', () => {
         participant: { study_id: studyId, study_group: 'sketch' },
         tasks: [{ id: taskId, position: 1, title: 'Task', restricted: false }],
         telemetry,
-        getState: () => ({ code: '', canvas: { objects: [] }, nl: [] }),
+        getState: () => ({ code: '', canvas: { objects: [] } }),
         resetState: vi.fn(),
         onStateChange: vi.fn(),
         resumeTaskId
@@ -68,7 +68,7 @@ describe('createStudyTaskRunner', () => {
     expect(startRunner.state.currentTask).toEqual(task);
     expect(telemetry.startTask).toHaveBeenCalledExactlyOnceWith(
       taskId,
-      { code: '', canvas: { objects: [] }, nl: [] },
+      { code: '', canvas: { objects: [] } },
       'sketch',
       ['code', 'sketch', 'nl']
     );
@@ -90,8 +90,7 @@ describe('createStudyTaskRunner', () => {
     expect(resumeRunner.state.currentTask).toEqual(task);
     expect(telemetry.resumeTask).toHaveBeenCalledExactlyOnceWith(taskId, {
       code: '',
-      canvas: { objects: [] },
-      nl: []
+      canvas: { objects: [] }
     });
     expect(telemetry.startTask).not.toHaveBeenCalled();
     expect(

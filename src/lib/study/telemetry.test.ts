@@ -22,8 +22,7 @@ describe('study telemetry snapshots', () => {
     const telemetry = createStudyTelemetry('00000000-0000-4000-8000-000000000001');
     const state = {
       code: '{"data":{"name":"dataset"}}',
-      canvas: { objects: [{ type: 'i-text', text: 'annotation' }] },
-      nl: ['make a chart']
+      canvas: { objects: [{ type: 'i-text', text: 'annotation' }] }
     };
 
     await telemetry.startTask(taskId, state, 'sketch', ['code', 'sketch', 'nl']);

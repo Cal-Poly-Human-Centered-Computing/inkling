@@ -10,7 +10,6 @@ export type StudyEvent =
   | { event_type: 'stroke_add'; payload: { stroke: unknown } }
   | { event_type: 'stroke_delete'; payload: { stroke: unknown } }
   | { event_type: 'textbox_add'; payload: { textbox: unknown } }
-  | { event_type: 'nl_submit'; payload: { text: string; llm_call_id: string | null } }
   | {
       event_type: 'llm_result_applied';
       payload: { code: string; llm_call_id: string | null };

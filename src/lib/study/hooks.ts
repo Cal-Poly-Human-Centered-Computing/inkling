@@ -6,7 +6,6 @@ type TaskTelemetry = ReturnType<typeof createStudyTelemetry>;
 export function createStudyHooks(options: {
   telemetry: Pick<TaskTelemetry, 'logEvent'>;
   getTaskId: () => TaskId | null;
-  onNlSubmit?: (text: string) => void;
 }) {
   let editTimer: ReturnType<typeof setTimeout> | null = null;
   let pendingEdit: { changes: unknown; source: 'user' | 'llm'; code: string } | null = null;
@@ -29,11 +28,6 @@ export function createStudyHooks(options: {
         });
       }
     }, 500);
-  }
-
-  function nlSubmit(text: string, llmCallId: string | null) {
-    options.onNlSubmit?.(text);
-    log({ event_type: 'nl_submit', payload: { text, llm_call_id: llmCallId } });
   }
 
   function llmApplied(code: string, llmCallId: string | null) {
@@ -66,5 +60,5 @@ export function createStudyHooks(options: {
     if (editTimer) clearTimeout(editTimer);
   }
 
-  return { codeEdit, nlSubmit, llmApplied, stroke, textbox, history, tool, dispose };
+  return { codeEdit, llmApplied, stroke, textbox, history, tool, dispose };
 }

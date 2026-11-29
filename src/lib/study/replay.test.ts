@@ -5,8 +5,7 @@ describe('replayTask', () => {
   it('replays the code from an applied LLM result', () => {
     const start: ReplayState = {
       code: '',
-      canvas: { objects: [] },
-      nl: []
+      canvas: { objects: [] }
     };
     const code = '{"data":{"name":"dataset"},"mark":"bar"}';
 
