@@ -16,6 +16,7 @@ export function createStudyHooks(options: {
   }
 
   function codeEdit(changes: unknown, source: 'user' | 'llm', code: string) {
+    if (source === 'llm') return;
     pendingEdit = { changes, source, code };
     if (editTimer) clearTimeout(editTimer);
     editTimer = setTimeout(() => {

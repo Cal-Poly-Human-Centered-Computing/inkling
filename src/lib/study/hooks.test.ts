@@ -1,7 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createStudyHooks } from './hooks';
 
 describe('study hooks', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('logs the code returned by an applied LLM response', () => {
     const telemetry = { logEvent: vi.fn() };
     const taskId = '00000000-0000-4000-8000-000000000002';
@@ -18,5 +22,19 @@ describe('study hooks', () => {
       event_type: 'llm_result_applied',
       payload: { code, llm_call_id: llmCallId }
     });
+  });
+
+  it('does not log code edits caused by applying an LLM result', () => {
+    vi.useFakeTimers();
+    const telemetry = { logEvent: vi.fn() };
+    const hooks = createStudyHooks({
+      telemetry,
+      getTaskId: () => '00000000-0000-4000-8000-000000000002'
+    });
+
+    hooks.codeEdit([], 'llm', '{"mark":"bar"}');
+    vi.advanceTimersByTime(500);
+
+    expect(telemetry.logEvent).not.toHaveBeenCalled();
   });
 });
