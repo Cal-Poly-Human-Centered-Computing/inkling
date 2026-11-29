@@ -27,6 +27,7 @@
   export let applying: boolean = false;
   export let onStudyStroke: ((type: 'add' | 'delete', stroke: unknown) => void) | undefined =
     undefined;
+  export let onStudyTextbox: ((textbox: unknown) => void) | undefined = undefined;
   export let onStudyHistory:
     ((type: 'undo' | 'redo', targetSeq: number | null) => void) | undefined = undefined;
   export let onStudyTool: ((tool: string) => void) | undefined = undefined;
@@ -69,8 +70,6 @@
   function handleSelectTool(e: CustomEvent) {
     if (!canSketch) return;
     selectedTool = e.detail;
-    // STUDY HOOK
-    onStudyTool?.(e.detail);
     updateToolMode();
     fabricNavigation?.setHandMode(selectedTool === 'hand');
   }
@@ -496,6 +495,7 @@
     // attach a stable id so we can sync later
     (itext as any).__customId = id;
     fabricCanvas.add(itext);
+    onStudyTextbox?.(itext.toObject?.() ?? itext);
     fabricCanvas.setActiveObject(itext);
     try {
       itext.enterEditing();

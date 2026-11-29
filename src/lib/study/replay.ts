@@ -26,6 +26,9 @@ export function replayTask(
       case 'stroke_add':
         state.canvas.objects?.push(payload.stroke);
         break;
+      case 'textbox_add':
+        state.canvas.objects?.push(payload.textbox);
+        break;
       case 'stroke_delete':
         state.canvas.objects = state.canvas.objects?.filter(
           (stroke) => JSON.stringify(stroke) !== JSON.stringify(payload.stroke)

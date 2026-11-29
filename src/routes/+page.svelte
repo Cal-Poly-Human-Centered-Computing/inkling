@@ -429,22 +429,27 @@
           <!-- Canvas / visualization area -->
           <div style="flex:1 1 auto; min-height:0;">
             <CanvasView
-                    bind:this={canvasViewRef}
-                    bind:historyIndex
-                    bind:historyStacks
-                    {applying}
-                    bind:canSketch
-                    onStudyStroke={studyMode
-                  ? (type, stroke) => {
-                      studyHooks?.stroke(type, stroke);
-                    }
-                  : undefined}
-                    onStudyHistory={studyMode
-                  ? (type, targetSeq) => {
-                      studyHooks?.history(type, targetSeq);
-                    }
-                  : undefined}
-                    onStudyTool={studyMode ? (tool) => studyHooks?.tool(tool) : undefined}
+              bind:this={canvasViewRef}
+              bind:historyIndex
+              bind:historyStacks
+              {applying}
+              bind:canSketch
+              onStudyStroke={studyMode
+                ? (type, stroke) => {
+                    studyHooks?.stroke(type, stroke);
+                  }
+                : undefined}
+              onStudyTextbox={studyMode
+                ? (textbox) => {
+                    studyHooks?.textbox(textbox);
+                  }
+                : undefined}
+              onStudyHistory={studyMode
+                ? (type, targetSeq) => {
+                    studyHooks?.history(type, targetSeq);
+                  }
+                : undefined}
+              onStudyTool={studyMode ? (tool) => studyHooks?.tool(tool) : undefined}
             />
           </div>
         </div>

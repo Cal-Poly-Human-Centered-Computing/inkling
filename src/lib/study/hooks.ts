@@ -50,6 +50,10 @@ export function createStudyHooks(options: {
     });
   }
 
+  function textbox(textbox: unknown) {
+    log({ event_type: 'textbox_add', payload: { textbox } });
+  }
+
   function history(type: 'undo' | 'redo', targetSeq: number | null) {
     log({ event_type: type, payload: { target_seq: targetSeq } });
   }
@@ -62,5 +66,5 @@ export function createStudyHooks(options: {
     if (editTimer) clearTimeout(editTimer);
   }
 
-  return { codeEdit, nlSubmit, llmApplied, stroke, history, tool, dispose };
+  return { codeEdit, nlSubmit, llmApplied, stroke, textbox, history, tool, dispose };
 }
