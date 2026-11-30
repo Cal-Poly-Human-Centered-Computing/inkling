@@ -55,14 +55,14 @@
 </script>
 
 <svelte:head>
-  <title>Sign in - Sketch to Vis</title>
+  <title>Sign in - Inkling</title>
 </svelte:head>
 
 <main class="hero is-fullheight">
   <div class="hero-body">
     <div class="container" style="max-width: 28rem;">
       <div class="box">
-        <h1 class="title">Sign in to Sketch to Vis</h1>
+        <h1 class="title">Sign in to Inkling</h1>
         {#if sent}
           <p class="mb-4">
             We sent a link to <strong>{submittedEmail}</strong>. Check your inbox to continue.
