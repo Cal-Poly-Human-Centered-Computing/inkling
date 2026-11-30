@@ -51,6 +51,7 @@
   export let onNext: () => void = () => {};
 
   let showTaskInstructions = openTaskInstructions;
+  $: taskHasDataset = !!(currentTask?.dataset_url || currentTask?.dataset_text);
 
   function closeTaskInstructions() {
     showTaskInstructions = false;
@@ -149,9 +150,13 @@
     <button
       class="button accent-button"
       aria-label="Attach dataset"
-      title={current ? 'Attach a different dataset' : 'Attach a dataset'}
+      title={taskHasDataset
+        ? 'This task provides its own dataset'
+        : current
+          ? 'Attach a different dataset'
+          : 'Attach a dataset'}
       on:click={openDatasetModal}
-      disabled={applying}
+      disabled={applying || (studyMode && taskHasDataset)}
     >
       <Fa icon={faDatabase} />&nbsp;{current ? 'Attach a different dataset' : 'Attach a dataset'}
     </button>

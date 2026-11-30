@@ -41,3 +41,20 @@ test('does not open task instructions by default', async () => {
 
   screen.unmount();
 });
+
+test.each([
+  ['URL', { dataset_url: 'https://example.com/data.csv' }],
+  ['inline text', { dataset_text: 'value\n1' }]
+])('disables dataset attachment when the task has a %s dataset', async (_, datasetSource) => {
+  const screen = await render(DatasetToolbar, {
+    ...toolbarProps,
+    currentTask: { ...toolbarProps.currentTask, ...datasetSource }
+  });
+
+  const attachButton = screen.container.querySelector<HTMLButtonElement>(
+    'button[aria-label="Attach dataset"]'
+  );
+  expect(attachButton?.disabled).toBe(true);
+
+  screen.unmount();
+});
