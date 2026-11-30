@@ -1,16 +1,8 @@
 # Study telemetry server
 
-The study server uses the database schema defined by
-`supabase/migrations/studies_tasks_refactor.sql`. The migration is a deployment
-prerequisite; application code does not execute it. Apply
-`supabase/migrations/consent_description.sql` as well to add the optional
-per-study consent description column used by the admin page. Study-only reads
-and writes use the Supabase service-role client. The database access code is
-never returned to the browser, and the service key is server-only.
-
 ## Participant entry and enrollment
 
-The participant link contains the study ID, but not the access code:
+The participant link contains the study ID:
 
 ```text
 https://<app>/?study=<STUDY_UUID>
@@ -20,7 +12,7 @@ The study ID is retained through the sign-in redirect. New signed-out
 participants are sent to `/study/access` to enter the code before sign-in.
 `POST /api/study/access` compares the submitted code to the database value and
 stores it in a short-lived HttpOnly cookie for the same-browser magic-link
-callback. The code is not included in any URL. `/auth/study-callback` exchanges
+callback. `/auth/study-callback` exchanges
 the Supabase auth code and redirects to `/study/start?study=<STUDY_UUID>`, where
 the server enrolls the authenticated user. Returning participants with an
 active session proceed without the code; signed-out returning participants can
@@ -28,11 +20,10 @@ choose the sign-in link on the access page.
 
 `/study/start` and `POST /api/study/enroll` require a signed-in user. After
 enrollment, the user continues to `/study?study=<STUDY_UUID>`. Before the task
-list is shown, `/study` requires a `devices` response; participants without one
-are sent to `/study/devices?study=<STUDY_UUID>`. The device page accepts any
+list is shown, `/study` requires a `devices` response; participants without an existing response are sent to `/study/devices?study=<STUDY_UUID>`. The device page accepts any
 combination of the listed device options, including no selection. If the study
 has a consent description and the participant has no `consent` response, that
-page first shows the read-only form in a scrollable container. The “I agree”
+page first shows the form. The “I agree”
 checkbox is optional; pressing Next saves either outcome to
 `public.responses` with `instrument_id = "consent"` and answers shaped as
 `{"accepted":true}` or `{"accepted":false}`, then advances to device selection.
@@ -44,18 +35,15 @@ Studies without a consent description skip this step.
 skip the page on later visits.
 
 The study page and its telemetry requests retain that query parameter to select
-the participant row when one user participates in multiple studies. The study
-UUID must be a valid UUID from the link/request; the server does not guess a
-study. An existing participant for that same study continues without an
+the participant row when one user participates in multiple studies. An existing participant for that same study continues without an
 access-code check. Users may participate in multiple studies, with a separate
 participant row for each study. For a new participant, the server checks the
 study's `access_code`; a non-null value must match the supplied code
 using a constant-time comparison. The server then calls
-`assign_participant(p_user_id, p_study_id)`. Enrollment-open state is checked
-by the database function, not an environment variable.
+`assign_participant(p_user_id, p_study_id)`.
 
 Invalid/missing study links return a 400 outcome. A missing study, closed
-enrollment, invalid access code, or account enrolled in another study each has
+enrollment, or invalid access code each has
 a distinct response message/status. New participants must have arrived via
 the study sign-in callback; same-study participants can continue without the
 callback cookie or code.
@@ -65,9 +53,7 @@ callback cookie or code.
 Tasks are rows in `public.tasks`, identified by UUID and ordered by `position`
 within their `study_id`. Each participant receives task summaries only for
 their own study (`id`, `position`, `title`, `restricted`), in position order.
-The server's `getTask(taskId, studyId)` helper selects the full task row only
-when both IDs match. Descriptions, starting code, and dataset values are not
-currently rendered or loaded into the participant UI.
+The server's `getTask(taskId, studyId)` helper selects the full task row.
 
 `participants.study_id` determines the participant's study. There is no
 participant-specific task order. Progress steps use `task:<task uuid>`.
@@ -162,28 +148,8 @@ logged. Logging runs best-effort without delaying or changing the Anthropic
 request or response.
 
 The observer records the model, system/messages (with image bytes omitted),
-response, latency, token counts, and errors to `llm_calls`. Canvas images are
-uploaded by `POST /api/study/events` when it ingests an `apply_changes` event;
-each image is stored at
-`<participant-id>/<task-id>/<event-timestamp>.<image-extension>`, and its
-path/hash/media type are recorded on that event. Image bytes are not stored in
-JSONB.
+response, latency, token counts, and errors to `llm_calls`.
 Upload failures are logged and recorded as
-`image_upload_failed: true` without dropping the event. Existing `llm_calls`
+`image_upload_failed: true` without dropping the event. Previously, a log in the `llm_calls` table included uploading the optional image included in the input; this image upload has been moved to the `apply_changes` event logging instead. Existing `llm_calls`
 image columns remain for historical records and are no longer populated by new
-LLM calls. The schema has no `llm_calls.kind` column, so no `kind` field is
-added or simulated.
-
-## Configuration and assumptions
-
-Set `PUBLIC_SUPABASE_URL` and `SUPABASE_SECRET_KEY` in the server environment.
-The `.env.example` keeps the service key placeholder commented; do not expose
-the key to browser code. Do not configure `STUDY_ID`, `STUDY_ACCESS_CODE`, or
-`STUDY_ENROLLMENT_OPEN`: study identity and access codes come from the link and
-database, and `assign_participant` enforces enrollment-open state.
-
-`getTaskSummaries` in `src/lib/server/study/index.ts` uses explicit selected
-columns rather than loading large JSON/text task fields into the task list.
-Modality restrictions are a UI affordance based on each task's `restricted`
-flag and the participant's study group; they do not block Anthropic requests
-on the server.
+LLM calls.
