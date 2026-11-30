@@ -147,9 +147,10 @@ request or response.
 The observer records the model, system/messages (with image bytes omitted),
 response, latency, token counts, and errors to `llm_calls`. Canvas images are
 uploaded by `POST /api/study/events` when it ingests an `apply_changes` event;
-each image is stored at `<participant-id>/<task-id>/image`, and its path/hash/
-media type are recorded on that event. A later image for the same participant
-and task replaces the existing object. Image bytes are not stored in JSONB.
+each image is stored at
+`<participant-id>/<task-id>/<event-timestamp>.<image-extension>`, and its
+path/hash/media type are recorded on that event. Image bytes are not stored in
+JSONB.
 Upload failures are logged and recorded as
 `image_upload_failed: true` without dropping the event. Existing `llm_calls`
 image columns remain for historical records and are no longer populated by new

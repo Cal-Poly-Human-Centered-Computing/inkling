@@ -36,11 +36,13 @@ export const POST: RequestHandler = async (event) => {
         if (typeof eventType !== 'string' || !eventType.trim() || eventType.length > 128) {
           throw error(400, 'event_type must be a non-empty string of at most 128 characters.');
         }
+        const clientTs = parseClientTimestamp(eventBody.client_ts);
         let payload = eventBody.payload ?? null;
         if (eventType === 'apply_changes' && payload !== null) {
           payload = await persistApplyChangesPayload(
             participant.id,
             taskId,
+            clientTs,
             parseObjectBody(payload)
           );
         }
@@ -51,7 +53,7 @@ export const POST: RequestHandler = async (event) => {
           participant_id: participant.id,
           task_id: taskId,
           seq: parseSeq(eventBody.seq),
-          client_ts: parseClientTimestamp(eventBody.client_ts),
+          client_ts: clientTs,
           event_type: eventType,
           payload
         };

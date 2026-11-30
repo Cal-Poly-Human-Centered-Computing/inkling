@@ -6,6 +6,13 @@ const MAX_CANVAS_IMAGE_BYTES = 5 * 1024 * 1024;
 
 type MediaType = 'image/gif' | 'image/jpeg' | 'image/png' | 'image/webp';
 
+const MEDIA_TYPE_EXTENSIONS: Record<MediaType, string> = {
+  'image/gif': 'gif',
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp'
+};
+
 export function parseCanvasImageDataUrl(value: unknown) {
   if (typeof value !== 'string') throw error(400, 'Invalid canvas image.');
 
@@ -40,11 +47,15 @@ export type ParsedCanvasImage = ReturnType<typeof parseCanvasImageDataUrl>;
 export async function uploadCanvasImage(
   participantId: string,
   taskId: string,
+  timestamp: string | null,
   image: ParsedCanvasImage
 ) {
   const { bytes, mediaType } = image;
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  const path = `${participantId}/${taskId}/image`;
+  const fileTimestamp = (timestamp ? new Date(timestamp) : new Date())
+    .toISOString()
+    .replace(/:/g, '-');
+  const path = `${participantId}/${taskId}/${fileTimestamp}.${MEDIA_TYPE_EXTENSIONS[mediaType]}`;
   const { error: uploadError } = await getStudyClient()
     .storage.from('canvas-images')
     .upload(path, bytes, { contentType: mediaType, upsert: true });
@@ -60,6 +71,7 @@ export async function uploadCanvasImage(
 export async function persistApplyChangesPayload(
   participantId: string,
   taskId: string,
+  timestamp: string | null,
   payload: Record<string, unknown>
 ) {
   const { image_data_url: imageDataUrl, ...persistedPayload } = payload;
@@ -69,7 +81,7 @@ export async function persistApplyChangesPayload(
   if (hasImage) {
     try {
       const parsedImage = parseCanvasImageDataUrl(imageDataUrl);
-      imageMetadata = await uploadCanvasImage(participantId, taskId, parsedImage);
+      imageMetadata = await uploadCanvasImage(participantId, taskId, timestamp, parsedImage);
     } catch (uploadError) {
       imageUploadFailed = true;
       console.warn('[study] apply_changes image upload failed:', uploadError);
