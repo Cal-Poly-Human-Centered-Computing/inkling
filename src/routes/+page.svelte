@@ -366,7 +366,7 @@
     <div class="box">
       <h1 class="title">You completed the study</h1>
       <p class="mb-4">Thank you for participating.</p>
-      <a class="button is-primary" href={resolve('/')}>Go to regular app</a>
+<!--      <a class="button is-primary" href={resolve('/')}>Go to regular app</a>-->
     </div>
   </main>
 {/if}
