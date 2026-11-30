@@ -48,7 +48,7 @@
       content: content ?? emptyDocument,
       extensions: [StarterKit, Image.configure({ inline: true, allowBase64: true })],
       editorProps: {
-        attributes: { 'aria-label': 'Task description' },
+        attributes: { 'aria-label': 'Rich text editor' },
         handlePaste: (_view, event) => {
           const imageFiles = Array.from(event.clipboardData?.items ?? [])
             .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
@@ -69,8 +69,7 @@
   });
 </script>
 
-<div class="field">
-  <span class="label">Task description</span>
+<div>
   {#if editor}
     <div class="buttons are-small mb-2" aria-label="Text formatting">
       <button
@@ -113,7 +112,6 @@
   {/if}
   <div class="rich-text-editor" bind:this={editorElement}></div>
   <input type="hidden" name="description" bind:value={descriptionJson} />
-  <p class="help">Paste images into the editor to embed them in the task description.</p>
   {#if pasteError}
     <p class="help is-danger" role="alert">{pasteError}</p>
   {/if}

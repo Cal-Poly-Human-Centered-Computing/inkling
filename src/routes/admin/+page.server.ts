@@ -6,6 +6,7 @@ import { isUuid } from '$lib/study/config';
 type StudyValues = {
   name: string;
   description: string | null;
+  consent_description: Record<string, unknown> | null;
   enrollment_open: boolean;
   access_code: string | null;
 };
@@ -16,14 +17,51 @@ function requireAdmin(user: App.Locals['user']) {
 
 function parseStudyValues(formData: FormData): StudyValues | null {
   const name = String(formData.get('name') ?? '').trim();
-  const description = String(formData.get('description') ?? '').trim();
+  const description = String(formData.get('study_description') ?? '').trim();
+  const consentInput = String(formData.get('description') ?? '').trim();
   const accessCode = String(formData.get('access_code') ?? '').trim();
 
   if (!name || (accessCode && !/^[A-Za-z0-9_-]{8}$/.test(accessCode))) return null;
 
+  let consentDescription: Record<string, unknown> | null = null;
+  if (consentInput) {
+    if (new TextEncoder().encode(consentInput).byteLength > 5 * 1024 * 1024) return null;
+    try {
+      const parsed: unknown = JSON.parse(consentInput);
+      if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        Array.isArray(parsed) ||
+        !('type' in parsed) ||
+        parsed.type !== 'doc' ||
+        !('content' in parsed) ||
+        !Array.isArray(parsed.content)
+      ) {
+        return null;
+      }
+      const document = parsed as Record<string, unknown>;
+      const blocks = document.content as unknown[];
+      const emptyParagraph =
+        blocks.length === 0 ||
+        (blocks.length === 1 &&
+          !!blocks[0] &&
+          typeof blocks[0] === 'object' &&
+          !Array.isArray(blocks[0]) &&
+          'type' in blocks[0] &&
+          blocks[0].type === 'paragraph' &&
+          (!('content' in blocks[0]) ||
+            !Array.isArray(blocks[0].content) ||
+            blocks[0].content.length === 0));
+      consentDescription = emptyParagraph ? null : document;
+    } catch {
+      return null;
+    }
+  }
+
   return {
     name,
     description: description || null,
+    consent_description: consentDescription,
     enrollment_open: formData.get('enrollment_open') === 'on',
     access_code: accessCode || null
   };
@@ -36,7 +74,9 @@ export async function load({ locals }) {
   const [studyResult, taskResult] = await Promise.all([
     client
       .from('studies')
-      .select('id,name,description,enrollment_open,access_code,created_at,updated_at')
+      .select(
+        'id,name,description,consent_description,enrollment_open,access_code,created_at,updated_at'
+      )
       .order('created_at', { ascending: false }),
     client
       .from('tasks')
@@ -73,7 +113,7 @@ export const actions = {
       return fail(400, {
         action: 'create',
         message:
-          'Enter a study name and an access code of exactly 8 valid characters, or leave it blank.'
+          'Enter a study name, valid consent description, and an access code of exactly 8 valid characters, or leave it blank.'
       });
     }
 
@@ -171,7 +211,7 @@ export const actions = {
         action: 'update',
         studyId: id,
         message:
-          'Enter a study name and an access code of exactly 8 valid characters, or leave it blank.'
+          'Enter a study name, valid consent description, and an access code of exactly 8 valid characters, or leave it blank.'
       });
     }
 

@@ -20,12 +20,27 @@ const query = {
 };
 const studyId = '00000000-0000-4000-8000-000000000001';
 const taskId = '00000000-0000-4000-8000-000000000002';
+const consentDescription = {
+  type: 'doc',
+  content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Consent terms' }] }]
+};
 const values = {
   name: 'New study',
   description: 'Study description',
+  consent_description: consentDescription,
   enrollment_open: true,
   access_code: 'abc123_-'
 };
+
+function studyFormFields() {
+  return {
+    name: values.name,
+    study_description: values.description,
+    description: JSON.stringify(values.consent_description),
+    enrollment_open: 'on',
+    access_code: values.access_code
+  };
+}
 
 function makeEvent(action: keyof typeof actions, formData: Record<string, string>) {
   const body = new URLSearchParams(formData);
@@ -67,6 +82,7 @@ test('loads ordered task summaries for each study', async () => {
     id: studyId,
     name: 'New study',
     description: null,
+    consent_description: null,
     enrollment_open: false,
     access_code: null,
     created_at: '',
@@ -87,14 +103,10 @@ test('loads ordered task summaries for each study', async () => {
 });
 
 test('creates a study using validated fields and redirects to admin', async () => {
-  await expect(
-    actions.create(
-      makeEvent('create', {
-        ...values,
-        enrollment_open: 'on'
-      })
-    )
-  ).rejects.toMatchObject({ status: 303, location: '/admin' });
+  await expect(actions.create(makeEvent('create', studyFormFields()))).rejects.toMatchObject({
+    status: 303,
+    location: '/admin'
+  });
   expect(query.insert).toHaveBeenCalledWith(values);
 });
 
@@ -103,8 +115,7 @@ test('updates a study using validated fields and redirects to admin', async () =
     actions.update(
       makeEvent('update', {
         id: studyId,
-        ...values,
-        enrollment_open: 'on'
+        ...studyFormFields()
       })
     )
   ).rejects.toMatchObject({ status: 303, location: '/admin' });
@@ -201,6 +212,29 @@ test('rejects invalid study fields without writing', async () => {
   const result = await actions.create(makeEvent('create', { name: '', access_code: 'short' }));
   expect(result).toMatchObject({ status: 400 });
   expect(query.insert).not.toHaveBeenCalled();
+});
+
+test('rejects malformed consent rich-text without writing', async () => {
+  const result = await actions.create(
+    makeEvent('create', {
+      ...studyFormFields(),
+      description: '{"type":"paragraph"}'
+    })
+  );
+  expect(result).toMatchObject({ status: 400 });
+  expect(query.insert).not.toHaveBeenCalled();
+});
+
+test('stores an empty consent editor as null', async () => {
+  await expect(
+    actions.create(
+      makeEvent('create', {
+        ...studyFormFields(),
+        description: JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] })
+      })
+    )
+  ).rejects.toMatchObject({ status: 303, location: '/admin' });
+  expect(query.insert).toHaveBeenCalledWith({ ...values, consent_description: null });
 });
 
 test('checks admin permissions again before mutations', async () => {

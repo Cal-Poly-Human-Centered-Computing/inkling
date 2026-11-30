@@ -2,9 +2,11 @@
 
 The study server uses the database schema defined by
 `supabase/migrations/studies_tasks_refactor.sql`. The migration is a deployment
-prerequisite; application code does not execute it. Study-only reads and writes
-use the Supabase service-role client. The database access code is never returned
-to the browser, and the service key is server-only.
+prerequisite; application code does not execute it. Apply
+`supabase/migrations/consent_description.sql` as well to add the optional
+per-study consent description column used by the admin page. Study-only reads
+and writes use the Supabase service-role client. The database access code is
+never returned to the browser, and the service key is server-only.
 
 ## Participant entry and enrollment
 

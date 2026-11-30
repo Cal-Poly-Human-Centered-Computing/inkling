@@ -6,6 +6,7 @@
   import Fa from 'svelte-fa';
   import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
   import { faCopy } from '@fortawesome/free-solid-svg-icons/faCopy';
+  import RichTextEditor from '$lib/components/RichTextEditor.svelte';
   import { tick } from 'svelte';
   import type { PageProps } from './$types';
 
@@ -100,8 +101,12 @@
           <div class="field">
             <label class="label" for="new-description">Description</label>
             <div class="control">
-              <textarea class="textarea" id="new-description" name="description"></textarea>
+              <textarea class="textarea" id="new-description" name="study_description"></textarea>
             </div>
+          </div>
+          <div class="field">
+            <span class="label">Consent form</span>
+            <RichTextEditor content={null} />
           </div>
           <div class="field">
             <label class="checkbox">
@@ -194,10 +199,14 @@
               <div class="field">
                 <label class="label" for={`description-${study.id}`}>Description</label>
                 <div class="control">
-                  <textarea class="textarea" id={`description-${study.id}`} name="description"
+                  <textarea class="textarea" id={`description-${study.id}`} name="study_description"
                     >{study.description ?? ''}</textarea
                   >
                 </div>
+              </div>
+              <div class="field">
+                <span class="label">Consent form</span>
+                <RichTextEditor content={study.consent_description} />
               </div>
               <div class="field">
                 <label class="checkbox">

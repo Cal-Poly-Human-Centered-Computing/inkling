@@ -22,6 +22,7 @@ test('copies the public start link for a study', async () => {
           id: studyId,
           name: 'Study',
           description: null,
+          consent_description: null,
           enrollment_open: false,
           access_code: null,
           created_at: '',
@@ -48,6 +49,9 @@ test('copies the public start link for a study', async () => {
   expect(screen.container.querySelector('[aria-label="Study link copied"]')?.classList).toContain(
     'is-success'
   );
+  expect(screen.container.querySelectorAll('input[name="description"]')).toHaveLength(2);
+  expect(screen.container.querySelectorAll('textarea[name="study_description"]')).toHaveLength(2);
+  expect(screen.container.textContent).toContain('Consent form description');
   screen.unmount();
 });
 
@@ -64,6 +68,7 @@ test('dragging a task row updates order and submits the new task list', async ()
           id: studyId,
           name: 'Study',
           description: null,
+          consent_description: null,
           enrollment_open: false,
           access_code: null,
           created_at: '',

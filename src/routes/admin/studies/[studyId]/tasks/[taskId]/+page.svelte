@@ -55,7 +55,10 @@
           </div>
         </div>
 
-        <RichTextEditor content={data.task.description} />
+        <div class="field">
+          <span class="label">Task description</span>
+          <RichTextEditor content={data.task.description} />
+        </div>
 
         <div class="field">
           <span class="label">Starting code</span>
