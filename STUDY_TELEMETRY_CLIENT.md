@@ -64,8 +64,10 @@ The event payloads include:
 - added/deleted strokes;
 - NL submissions and client-generated `llm_call_id` values;
 - `apply_changes` attempts with the current code and nullable trimmed chat
-  message, recorded before the request; applied LLM results after a successful
-  response;
+  message plus the exported canvas image when present, recorded before the
+  request; applied LLM results after a successful response. The event API
+  uploads the image to the private `canvas-images` bucket and stores its path,
+  SHA-256, media type, and upload status in the event payload, never image bytes;
 - canvas undo/redo, tool switches, task start, and task end.
 
 ## Replay

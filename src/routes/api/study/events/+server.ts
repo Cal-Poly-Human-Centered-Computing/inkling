@@ -9,6 +9,7 @@ import {
   parseSeq,
   parseTaskId
 } from '$lib/server/study/validation';
+import { persistApplyChangesPayload } from '$lib/server/study/images';
 
 export const POST: RequestHandler = async (event) => {
   try {
@@ -28,25 +29,34 @@ export const POST: RequestHandler = async (event) => {
       );
     }
 
-    const events = body.events.map((item) => {
-      const eventBody = parseObjectBody(item);
-      const eventType = eventBody.event_type;
-      if (typeof eventType !== 'string' || !eventType.trim() || eventType.length > 128) {
-        throw error(400, 'event_type must be a non-empty string of at most 128 characters.');
-      }
-      const payload = eventBody.payload ?? null;
-      if (jsonByteLength(payload) > MAX_EVENT_PAYLOAD_BYTES) {
-        throw error(400, 'event payload is too large.');
-      }
-      return {
-        participant_id: participant.id,
-        task_id: taskId,
-        seq: parseSeq(eventBody.seq),
-        client_ts: parseClientTimestamp(eventBody.client_ts),
-        event_type: eventType,
-        payload
-      };
-    });
+    const events = await Promise.all(
+      body.events.map(async (item) => {
+        const eventBody = parseObjectBody(item);
+        const eventType = eventBody.event_type;
+        if (typeof eventType !== 'string' || !eventType.trim() || eventType.length > 128) {
+          throw error(400, 'event_type must be a non-empty string of at most 128 characters.');
+        }
+        let payload = eventBody.payload ?? null;
+        if (eventType === 'apply_changes' && payload !== null) {
+          payload = await persistApplyChangesPayload(
+            participant.id,
+            taskId,
+            parseObjectBody(payload)
+          );
+        }
+        if (jsonByteLength(payload) > MAX_EVENT_PAYLOAD_BYTES) {
+          throw error(400, 'event payload is too large.');
+        }
+        return {
+          participant_id: participant.id,
+          task_id: taskId,
+          seq: parseSeq(eventBody.seq),
+          client_ts: parseClientTimestamp(eventBody.client_ts),
+          event_type: eventType,
+          payload
+        };
+      })
+    );
 
     const { error: insertError } = await getStudyClient()
       .from('events')

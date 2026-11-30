@@ -227,7 +227,7 @@
         applyUrl.searchParams.set('study', studyParticipant.study_id);
       }
       if (studyMode) {
-        studyHooks?.applyChanges(currentSpec, chatMessage);
+        studyHooks?.applyChanges(currentSpec, chatMessage, dataUrl);
       }
       const resp = await fetch(applyUrl, {
         method: 'POST',
@@ -395,10 +395,10 @@
           {#if canNl}
             <div style="flex:0 0 auto; margin-top:0.5rem;">
               <ChatBox
-                      bind:message
-                      sending={applying}
-                      canSend={hasDataset}
-                      on:send={handleApplyChanges}
+                bind:message
+                sending={applying}
+                canSend={hasDataset}
+                on:send={handleApplyChanges}
               />
             </div>
           {/if}

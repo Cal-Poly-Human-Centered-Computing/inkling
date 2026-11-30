@@ -145,10 +145,16 @@ logged. Logging runs best-effort without delaying or changing the Anthropic
 request or response.
 
 The observer records the model, system/messages (with image bytes omitted),
-response, latency, token counts, and errors to `llm_calls`. Images are hashed
-and uploaded to the private `canvas-images` bucket. Upload errors are recorded
-without changing the model call. The schema has no `llm_calls.kind` column, so
-no `kind` field is added or simulated.
+response, latency, token counts, and errors to `llm_calls`. Canvas images are
+uploaded by `POST /api/study/events` when it ingests an `apply_changes` event;
+each image is stored at `<participant-id>/<task-id>/image`, and its path/hash/
+media type are recorded on that event. A later image for the same participant
+and task replaces the existing object. Image bytes are not stored in JSONB.
+Upload failures are logged and recorded as
+`image_upload_failed: true` without dropping the event. Existing `llm_calls`
+image columns remain for historical records and are no longer populated by new
+LLM calls. The schema has no `llm_calls.kind` column, so no `kind` field is
+added or simulated.
 
 ## Configuration and assumptions
 

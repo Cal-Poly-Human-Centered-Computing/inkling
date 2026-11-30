@@ -33,16 +33,21 @@ describe('study hooks', () => {
       getTaskId: () => taskId
     });
 
-    hooks.applyChanges(code, 'make it a bar chart');
-    hooks.applyChanges(code, null);
+    const imageDataUrl = 'data:image/png;base64,aGVsbG8=';
+    hooks.applyChanges(code, 'make it a bar chart', imageDataUrl);
+    hooks.applyChanges(code, null, null);
 
     expect(telemetry.logEvent).toHaveBeenNthCalledWith(1, taskId, {
       event_type: 'apply_changes',
-      payload: { code, chat_message: 'make it a bar chart' }
+      payload: {
+        code,
+        chat_message: 'make it a bar chart',
+        image_data_url: imageDataUrl
+      }
     });
     expect(telemetry.logEvent).toHaveBeenNthCalledWith(2, taskId, {
       event_type: 'apply_changes',
-      payload: { code, chat_message: null }
+      payload: { code, chat_message: null, image_data_url: null }
     });
   });
 

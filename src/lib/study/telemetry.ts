@@ -14,7 +14,14 @@ export type StudyEvent =
       event_type: 'llm_result_applied';
       payload: { code: string; llm_call_id: string | null };
     }
-  | { event_type: 'apply_changes'; payload: { code: string; chat_message: string | null } }
+  | {
+      event_type: 'apply_changes';
+      payload: {
+        code: string;
+        chat_message: string | null;
+        image_data_url: string | null;
+      };
+    }
   | { event_type: 'undo' | 'redo'; payload: { target_seq: number | null } }
   | { event_type: 'tool_switch'; payload: { tool: string } }
   | { event_type: 'task_start'; payload: { group: string; allowed_modalities: string[] } }
@@ -66,23 +73,29 @@ export function createStudyTelemetry(studyId: string) {
     if (flushPromise || !activeTask || queue.length === 0) return flushPromise ?? Promise.resolve();
     const taskId = activeTask;
     const batch = queue.slice(0, MAX_BATCH);
+    const hasImage = batch.some(
+      (event) => event.event_type === 'apply_changes' && event.payload.image_data_url !== null
+    );
+    let continueFlushing = false;
     flushPromise = (async () => {
       try {
         const response = await fetch(`/api/study/events${studyQuery}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ task_id: taskId, events: batch }),
-          keepalive: true
+          // Browsers restrict keepalive request bodies to small payloads.
+          keepalive: !hasImage
         });
         if (!response.ok) return;
         const result = (await response.json()) as { highest_seq?: number | null };
         queue = queue.slice(batch.length);
         nextSeq = Math.max(nextSeq, (result.highest_seq ?? 0) + 1);
-        if (queue.length) void flush();
+        continueFlushing = queue.length > 0;
       } catch {
         // Keep the batch and retry on the next timer/page lifecycle event.
       } finally {
         flushPromise = null;
+        if (continueFlushing) void flush();
       }
     })();
     return flushPromise;

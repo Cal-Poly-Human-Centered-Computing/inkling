@@ -19,6 +19,7 @@ export function replayTask(
     switch (event.event_type) {
       case 'code_edit':
       case 'llm_result_applied':
+      case 'apply_changes':
         if (typeof payload.code === 'string') state.code = payload.code;
         break;
       case 'stroke_add':

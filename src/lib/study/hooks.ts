@@ -38,10 +38,10 @@ export function createStudyHooks(options: {
     });
   }
 
-  function applyChanges(code: string, chatMessage: string | null) {
+  function applyChanges(code: string, chatMessage: string | null, imageDataUrl: string | null) {
     log({
       event_type: 'apply_changes',
-      payload: { code, chat_message: chatMessage }
+      payload: { code, chat_message: chatMessage, image_data_url: imageDataUrl }
     });
   }
 

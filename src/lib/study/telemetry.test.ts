@@ -36,4 +36,30 @@ describe('study telemetry snapshots', () => {
       ['end', { code: state.code }]
     ]);
   });
+
+  it('sends image-bearing event batches without keepalive', async () => {
+    const telemetry = createStudyTelemetry('00000000-0000-4000-8000-000000000001');
+    const state = { code: '', canvas: { objects: [] } };
+
+    await telemetry.startTask(taskId, state, 'sketch', ['code', 'sketch', 'nl']);
+    fetchMock.mockClear();
+    telemetry.logEvent(taskId, {
+      event_type: 'apply_changes',
+      payload: { code: '', chat_message: null, image_data_url: 'data:image/png;base64,aGVsbG8=' }
+    });
+    telemetry.logEvent(taskId, {
+      event_type: 'apply_changes',
+      payload: { code: '', chat_message: null, image_data_url: 'data:image/png;base64,d29ybGQ=' }
+    });
+
+    await telemetry.flush();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+
+    const request = fetchMock.mock.calls[0][1] as RequestInit;
+    const body = JSON.parse(request.body as string);
+    expect(
+      body.events.filter((event: { event_type: string }) => event.event_type === 'apply_changes')
+    ).toHaveLength(2);
+    expect(fetchMock.mock.calls.every(([, request]) => request.keepalive !== true)).toBe(true);
+  });
 });
