@@ -398,11 +398,6 @@
                       bind:message
                       sending={applying}
                       canSend={hasDataset}
-                      onStudySubmit={studyMode
-                  ? (text) => {
-                      message = text;
-                    }
-                  : undefined}
                       on:send={handleApplyChanges}
               />
             </div>

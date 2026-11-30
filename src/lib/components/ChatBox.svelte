@@ -6,13 +6,10 @@
   export let message = '';
   /** When false, Enter does nothing and the typed message is kept (e.g. no dataset attached yet). */
   export let canSend: boolean = true;
-  export let onStudySubmit: ((text: string) => void) | undefined = undefined;
 
   function send() {
     if (sending || !canSend) return;
     if (message.trim() === '') return;
-    // STUDY HOOK
-    onStudySubmit?.(message.trim());
     dispatch('send', message.trim());
     message = '';
   }
