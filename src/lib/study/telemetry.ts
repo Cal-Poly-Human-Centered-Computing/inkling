@@ -14,6 +14,7 @@ export type StudyEvent =
       event_type: 'llm_result_applied';
       payload: { code: string; llm_call_id: string | null };
     }
+  | { event_type: 'apply_changes'; payload: { code: string; chat_message: string | null } }
   | { event_type: 'undo' | 'redo'; payload: { target_seq: number | null } }
   | { event_type: 'tool_switch'; payload: { tool: string } }
   | { event_type: 'task_start'; payload: { group: string; allowed_modalities: string[] } }

@@ -24,6 +24,28 @@ describe('study hooks', () => {
     });
   });
 
+  it('logs the current code and nullable chat message before applying changes', () => {
+    const telemetry = { logEvent: vi.fn() };
+    const taskId = '00000000-0000-4000-8000-000000000002';
+    const code = '{"mark":"bar"}';
+    const hooks = createStudyHooks({
+      telemetry,
+      getTaskId: () => taskId
+    });
+
+    hooks.applyChanges(code, 'make it a bar chart');
+    hooks.applyChanges(code, null);
+
+    expect(telemetry.logEvent).toHaveBeenNthCalledWith(1, taskId, {
+      event_type: 'apply_changes',
+      payload: { code, chat_message: 'make it a bar chart' }
+    });
+    expect(telemetry.logEvent).toHaveBeenNthCalledWith(2, taskId, {
+      event_type: 'apply_changes',
+      payload: { code, chat_message: null }
+    });
+  });
+
   it('does not log code edits caused by applying an LLM result', () => {
     vi.useFakeTimers();
     const telemetry = { logEvent: vi.fn() };

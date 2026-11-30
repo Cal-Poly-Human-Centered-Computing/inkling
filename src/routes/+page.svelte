@@ -213,10 +213,11 @@
         return;
       }
 
+      const currentSpec = get(codeStore);
       const bodyPayload = {
         image: dataUrl,
         chatMessage,
-        currentSpec: get(codeStore),
+        currentSpec,
         columns: getColumnSchema(),
         renderedVis: canvasViewRef.renderedVisPresent()
       };
@@ -224,6 +225,9 @@
       const applyUrl = new URL('/api/apply-changes', window.location.origin);
       if (studyMode && studyParticipant) {
         applyUrl.searchParams.set('study', studyParticipant.study_id);
+      }
+      if (studyMode) {
+        studyHooks?.applyChanges(currentSpec, chatMessage);
       }
       const resp = await fetch(applyUrl, {
         method: 'POST',

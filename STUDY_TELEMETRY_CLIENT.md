@@ -63,7 +63,9 @@ The event payloads include:
 - debounced `code_edit` changes with `source: user | llm`;
 - added/deleted strokes;
 - NL submissions and client-generated `llm_call_id` values;
-- applied LLM results;
+- `apply_changes` attempts with the current code and nullable trimmed chat
+  message, recorded before the request; applied LLM results after a successful
+  response;
 - canvas undo/redo, tool switches, task start, and task end.
 
 ## Replay

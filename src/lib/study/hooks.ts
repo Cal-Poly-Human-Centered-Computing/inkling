@@ -38,6 +38,13 @@ export function createStudyHooks(options: {
     });
   }
 
+  function applyChanges(code: string, chatMessage: string | null) {
+    log({
+      event_type: 'apply_changes',
+      payload: { code, chat_message: chatMessage }
+    });
+  }
+
   function stroke(type: 'add' | 'delete', stroke: unknown) {
     log({
       event_type: type === 'add' ? 'stroke_add' : 'stroke_delete',
@@ -61,5 +68,5 @@ export function createStudyHooks(options: {
     if (editTimer) clearTimeout(editTimer);
   }
 
-  return { codeEdit, llmApplied, stroke, textbox, history, tool, dispose };
+  return { codeEdit, llmApplied, applyChanges, stroke, textbox, history, tool, dispose };
 }
