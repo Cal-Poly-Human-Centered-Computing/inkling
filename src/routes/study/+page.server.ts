@@ -2,6 +2,7 @@ import { redirect } from '@sveltejs/kit';
 import { isUuid } from '$lib/study/config';
 import {
   getParticipant,
+  getStudyConsentDescription,
   getStudyResponse,
   getStudyClient,
   getTaskSummaries,
@@ -14,8 +15,12 @@ export async function load({ locals, url }) {
     redirect(303, `/study/access?study=${encodeURIComponent(studyId)}`);
   }
   const { participant } = await requireParticipant(locals, studyId);
+  const consentDescription = await getStudyConsentDescription(participant.study_id);
+  const consentResponse = consentDescription
+    ? await getStudyResponse(participant.id, 'consent')
+    : null;
   const deviceResponse = await getStudyResponse(participant.id, 'devices');
-  if (!deviceResponse) {
+  if ((consentDescription && !consentResponse) || !deviceResponse) {
     redirect(303, `/study/devices?study=${encodeURIComponent(participant.study_id)}`);
   }
   const tasks = await getTaskSummaries(participant.study_id);

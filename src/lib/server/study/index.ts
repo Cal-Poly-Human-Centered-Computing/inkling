@@ -3,6 +3,7 @@ import { env as privateEnv } from '$env/dynamic/private';
 import { dev } from '$app/environment';
 import { error, type RequestEvent } from '@sveltejs/kit';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { JSONContent } from '@tiptap/core';
 import {
   isUuid,
   type StudyGroup,
@@ -69,6 +70,16 @@ export async function getStudyResponse(participantId: string, instrumentId: stri
     .maybeSingle();
   if (queryError) throw queryError;
   return data as { id: number; answers: unknown } | null;
+}
+
+export async function getStudyConsentDescription(studyId: string) {
+  const { data, error: queryError } = await getServiceClient()
+    .from('studies')
+    .select('consent_description')
+    .eq('id', studyId)
+    .maybeSingle();
+  if (queryError) throw queryError;
+  return (data?.consent_description ?? null) as JSONContent | null;
 }
 
 export async function saveStudyResponse(

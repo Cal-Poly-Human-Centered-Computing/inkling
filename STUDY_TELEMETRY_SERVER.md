@@ -30,8 +30,15 @@ choose the sign-in link on the access page.
 enrollment, the user continues to `/study?study=<STUDY_UUID>`. Before the task
 list is shown, `/study` requires a `devices` response; participants without one
 are sent to `/study/devices?study=<STUDY_UUID>`. The device page accepts any
-combination of the listed device options, including no selection. The
-`POST /api/study/devices?study=<STUDY_UUID>` endpoint stores answers in
+combination of the listed device options, including no selection. If the study
+has a consent description and the participant has no `consent` response, that
+page first shows the read-only form in a scrollable container. The “I agree”
+checkbox is optional; pressing Next saves either outcome to
+`public.responses` with `instrument_id = "consent"` and answers shaped as
+`{"accepted":true}` or `{"accepted":false}`, then advances to device selection.
+Studies without a consent description skip this step.
+`POST /api/study/consent?study=<STUDY_UUID>` saves the consent answer.
+`POST /api/study/devices?study=<STUDY_UUID>` stores answers in
 `public.responses` with `instrument_id = "devices"` and JSONB shaped as
 `{"selected":["keyboard"]}`. A saved response lets participants
 skip the page on later visits.
