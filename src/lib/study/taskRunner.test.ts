@@ -97,4 +97,60 @@ describe('createStudyTaskRunner', () => {
       fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/study/progress'))
     ).toHaveLength(0);
   });
+
+  it('loads the configured dataset for both fresh and resumed tasks', async () => {
+    const task = {
+      id: taskId,
+      study_id: studyId,
+      position: 1,
+      title: 'Task',
+      description: 'Instructions',
+      starting_code: null,
+      restricted: false,
+      dataset_url: 'https://example.com/data.csv',
+      dataset_text: null,
+      dataset_name: 'data.csv',
+      created_at: '',
+      updated_at: ''
+    };
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue(task)
+    });
+
+    const createRunner = (resumeTaskId?: string) => {
+      const loadTaskDataset = vi.fn().mockResolvedValue(undefined);
+      const resetState = vi.fn();
+      const waitForInitialContents = vi.fn().mockResolvedValue(undefined);
+      const runner = createStudyTaskRunner({
+        participant: { study_id: studyId, study_group: 'sketch' },
+        tasks: [{ id: taskId, position: 1, title: 'Task', restricted: false }],
+        telemetry,
+        getState: () => ({ code: '', canvas: { objects: [] } }),
+        resetState,
+        waitForInitialContents,
+        onStateChange: vi.fn(),
+        loadTaskDataset,
+        resumeTaskId
+      });
+      return { runner, loadTaskDataset, resetState, waitForInitialContents };
+    };
+
+    const start = createRunner();
+    await start.runner.begin();
+    expect(start.loadTaskDataset).toHaveBeenCalledExactlyOnceWith(task);
+    expect(start.loadTaskDataset.mock.invocationCallOrder[0]).toBeLessThan(
+      start.resetState.mock.invocationCallOrder[0]
+    );
+    expect(start.loadTaskDataset.mock.invocationCallOrder[0]).toBeLessThan(
+      start.waitForInitialContents.mock.invocationCallOrder[0]
+    );
+
+    const resume = createRunner(taskId);
+    await resume.runner.resume();
+    expect(resume.loadTaskDataset).toHaveBeenCalledExactlyOnceWith(task);
+    expect(resume.loadTaskDataset.mock.invocationCallOrder[0]).toBeLessThan(
+      resume.resetState.mock.invocationCallOrder[0]
+    );
+  });
 });

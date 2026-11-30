@@ -12,6 +12,7 @@
   import { type Modality, type StudyTask, type StudyTaskSummary } from '$lib/study/config';
   import { createStudyTelemetry } from '$lib/study/telemetry';
   import { createStudyTaskRunner, type StudyTaskParticipant } from '$lib/study/taskRunner';
+  import { loadStudyTaskDataset } from '$lib/study/taskDataset';
   import { createStudyHooks } from '$lib/study/hooks';
 
   // STUDY HOOK
@@ -103,6 +104,10 @@
           tasks: studyTasks,
           telemetry,
           getState: studyState,
+          loadTaskDataset: async (task) => {
+            await loadStudyTaskDataset(task);
+            hasDataset = readCurrentDataset() !== null;
+          },
           waitForInitialContents: async () => {
             await tick();
             await codeEditorRef?.waitUntilInitialContents();

@@ -31,6 +31,7 @@ export function createStudyTaskRunner(options: {
   tasks: StudyTaskSummary[];
   telemetry: TaskTelemetry;
   getState: () => ReplayState;
+  loadTaskDataset?: (task: StudyTask) => Promise<void>;
   waitForInitialContents?: () => Promise<void>;
   resetState: () => void;
   onStateChange: (state: StudyTaskState) => void;
@@ -89,6 +90,7 @@ export function createStudyTaskRunner(options: {
     const taskId = tasks[taskCursor]?.id;
     if (!taskId) return;
     state.currentTask = await fetchCurrentTask(taskId);
+    await options.loadTaskDataset?.(state.currentTask);
     options.resetState();
     state.taskStarted = true;
     state.taskKey += 1;
@@ -114,6 +116,7 @@ export function createStudyTaskRunner(options: {
   async function resume() {
     if (!options.resumeTaskId || !tasks[taskCursor] || state.completed) return;
     state.currentTask = await fetchCurrentTask(tasks[taskCursor].id);
+    await options.loadTaskDataset?.(state.currentTask);
     options.resetState();
     state.taskStarted = true;
     state.taskKey += 1;
