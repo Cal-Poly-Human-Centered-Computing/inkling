@@ -26,11 +26,14 @@
   const studyTasks = (page.data as { tasks?: StudyTaskSummary[] }).tasks ?? [];
   const resumeTaskId = (page.data as { resumeTaskId?: string | null }).resumeTaskId;
   let studyComplete = (page.data as { studyComplete?: boolean }).studyComplete ?? false;
+  let openTaskInstructions = !resumeTaskId;
 
   const telemetry = studyParticipant ? createStudyTelemetry(studyParticipant.study_id) : null;
   let currentTask: StudyTask | null = null;
   let taskKey = 0;
   let taskStarted = false;
+  let taskTransitioning = false;
+  let taskTransitionError: string | null = null;
   let studyMode = !!studyParticipant;
   let modalities: Modality[] = ['code', 'sketch', 'nl'];
   let canSketch = studyMode ? modalities.includes('sketch') : true;
@@ -42,9 +45,14 @@
   onMount(async () => {
     hasDataset = readCurrentDataset() !== null;
     if (studyTask && !studyComplete) {
-      await tick();
-      if (resumeTaskId) await studyTask.resume();
-      else await studyTask.begin();
+      try {
+        await tick();
+        if (resumeTaskId) await studyTask.resume();
+        else await studyTask.begin();
+      } catch (err) {
+        console.error('Failed to load study task:', err);
+        taskTransitionError = err instanceof Error ? err.message : String(err);
+      }
     }
   });
   onDestroy(() => studyHooks?.dispose());
@@ -115,6 +123,21 @@
       : null;
 
   const taskCount = studyTask?.taskCount ?? 0;
+
+  async function handleNextTask() {
+    if (!studyTask || taskTransitioning) return;
+    taskTransitioning = true;
+    openTaskInstructions = true;
+    taskTransitionError = null;
+    try {
+      await studyTask.finish();
+    } catch (err) {
+      console.error('Failed to transition to the next study task:', err);
+      taskTransitionError = err instanceof Error ? err.message : String(err);
+    } finally {
+      taskTransitioning = false;
+    }
+  }
 
   function textInputIsActive() {
     return message.trim().length > 0;
@@ -348,6 +371,29 @@
   </main>
 {/if}
 
+{#if studyMode && !studyComplete && studyTasks.length > 0 && (taskTransitioning || !taskStarted)}
+  <main class="study-loading">
+    <div class="box">
+      {#if taskTransitionError}
+        <h1 class="title">Unable to load task</h1>
+        <p role="alert">{taskTransitionError}</p>
+        <button class="button accent-button mt-4" on:click={() => window.location.reload()}>
+          Reload page
+        </button>
+      {:else}
+        <div class="loading-spinner" aria-hidden="true"></div>
+        <p role="status" aria-live="polite">
+          {taskTransitioning ? 'Loading next task…' : 'Loading task…'}
+        </p>
+      {/if}
+    </div>
+  </main>
+{/if}
+
+{#if taskTransitionError && taskStarted}
+  <div class="notification is-danger task-error" role="alert">{taskTransitionError}</div>
+{/if}
+
 <!-- STUDY HOOK -->
 {#if studyMode && studyTasks.length === 0}
   <main class="study-complete">
@@ -359,7 +405,7 @@
 {/if}
 
 <!-- STUDY HOOK -->
-{#if !studyComplete && (!studyMode || (studyTasks.length > 0 && taskStarted))}
+{#if !studyComplete && (!studyMode || (studyTasks.length > 0 && taskStarted && !taskTransitioning))}
   {#key taskKey}
     <div
       class="container is-fluid"
@@ -377,7 +423,9 @@
               {studyMode}
               {taskCount}
               {currentTask}
-              onNext={() => void studyTask?.finish()}
+              {taskTransitioning}
+              {openTaskInstructions}
+              onNext={handleNextTask}
               on:datasetAttached={handleDatasetAttached}
             ></DatasetToolbar>
           </div>
@@ -481,12 +529,56 @@
   :global(html, body) {
     height: 100%;
   }
+
   .study-complete {
     min-height: 100vh;
     display: grid;
     place-items: center;
     background: var(--color-bg);
   }
+
+  .study-loading {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    background: var(--color-bg);
+  }
+
+  .study-loading .box {
+    text-align: center;
+  }
+
+  .loading-spinner {
+    width: 2rem;
+    height: 2rem;
+    margin: 0 auto 1rem;
+    border: 0.25rem solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: loading-spin 0.8s linear infinite;
+  }
+
+  .task-error {
+    position: fixed;
+    z-index: 100;
+    top: 1rem;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: min(36rem, calc(100vw - 2rem));
+  }
+
+  @keyframes loading-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .loading-spinner {
+      animation: none;
+    }
+  }
+
   :global(.column) {
     /* ensure columns take full height */
     min-height: 0;

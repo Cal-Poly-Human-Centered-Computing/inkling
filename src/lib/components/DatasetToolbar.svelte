@@ -46,9 +46,11 @@
   export let studyMode: boolean = false;
   export let taskCount: number = 0;
   export let currentTask: StudyTask | null = null;
+  export let taskTransitioning: boolean = false;
+  export let openTaskInstructions: boolean = false;
   export let onNext: () => void = () => {};
 
-  let showTaskInstructions = false;
+  let showTaskInstructions = openTaskInstructions;
 
   function closeTaskInstructions() {
     showTaskInstructions = false;
@@ -170,7 +172,7 @@
         aria-label="Next"
         title={currentTask.position === taskCount ? 'Finish' : 'Next'}
         on:click={onNext}
-        disabled={applying}
+        disabled={applying || taskTransitioning}
       >
         {currentTask.position === taskCount ? 'Finish' : 'Next'}&nbsp;<Fa icon={faArrowRight} />
       </button>
