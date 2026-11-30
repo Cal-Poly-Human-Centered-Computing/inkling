@@ -2,6 +2,7 @@ import { redirect } from '@sveltejs/kit';
 import { isUuid } from '$lib/study/config';
 import {
   getParticipant,
+  getStudyResponse,
   getStudyClient,
   getTaskSummaries,
   requireParticipant
@@ -13,6 +14,10 @@ export async function load({ locals, url }) {
     redirect(303, `/study/access?study=${encodeURIComponent(studyId)}`);
   }
   const { participant } = await requireParticipant(locals, studyId);
+  const deviceResponse = await getStudyResponse(participant.id, 'devices');
+  if (!deviceResponse) {
+    redirect(303, `/study/devices?study=${encodeURIComponent(participant.study_id)}`);
+  }
   const tasks = await getTaskSummaries(participant.study_id);
   const { data, error } = await getStudyClient()
     .from('progress')

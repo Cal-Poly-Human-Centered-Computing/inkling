@@ -60,6 +60,34 @@ export async function getTaskSummaries(studyId: string): Promise<StudyTaskSummar
   return (data ?? []) as StudyTaskSummary[];
 }
 
+export async function getStudyResponse(participantId: string, instrumentId: string) {
+  const { data, error: queryError } = await getServiceClient()
+    .from('responses')
+    .select('id,answers')
+    .eq('participant_id', participantId)
+    .eq('instrument_id', instrumentId)
+    .maybeSingle();
+  if (queryError) throw queryError;
+  return data as { id: number; answers: unknown } | null;
+}
+
+export async function saveStudyResponse(
+  participantId: string,
+  instrumentId: string,
+  answers: unknown
+) {
+  const { error: queryError } = await getServiceClient().from('responses').upsert(
+    {
+      participant_id: participantId,
+      instrument_id: instrumentId,
+      answers,
+      submitted_at: new Date().toISOString()
+    },
+    { onConflict: 'participant_id,instrument_id' }
+  );
+  if (queryError) throw queryError;
+}
+
 export async function getTask(taskId: string, studyId: string): Promise<StudyTask | null> {
   if (!isUuid(taskId) || !isUuid(studyId)) return null;
   const { data, error: queryError } = await getServiceClient()

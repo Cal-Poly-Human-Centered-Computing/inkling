@@ -25,14 +25,22 @@ active session proceed without the code; signed-out returning participants can
 choose the sign-in link on the access page.
 
 `/study/start` and `POST /api/study/enroll` require a signed-in user. After
-enrollment, the user continues to `/study?study=<STUDY_UUID>`. The study page
-and its telemetry requests retain that query parameter to select the participant
-row when one user participates in multiple studies. The study UUID must be a
-valid UUID from the link/request; the server does not guess a study. An existing
-participant for that same study continues without an access-code check. Users
-may participate in multiple studies, with a separate participant row for each
-study. For a new participant, the server
-checks the study's `access_code`; a non-null value must match the supplied code
+enrollment, the user continues to `/study?study=<STUDY_UUID>`. Before the task
+list is shown, `/study` requires a `devices` response; participants without one
+are sent to `/study/devices?study=<STUDY_UUID>`. The device page accepts any
+combination of the listed device options, including no selection. The
+`POST /api/study/devices?study=<STUDY_UUID>` endpoint stores answers in
+`public.responses` with `instrument_id = "devices"` and JSONB shaped as
+`{"selected":["keyboard"]}`. A saved response lets participants
+skip the page on later visits.
+
+The study page and its telemetry requests retain that query parameter to select
+the participant row when one user participates in multiple studies. The study
+UUID must be a valid UUID from the link/request; the server does not guess a
+study. An existing participant for that same study continues without an
+access-code check. Users may participate in multiple studies, with a separate
+participant row for each study. For a new participant, the server checks the
+study's `access_code`; a non-null value must match the supplied code
 using a constant-time comparison. The server then calls
 `assign_participant(p_user_id, p_study_id)`. Enrollment-open state is checked
 by the database function, not an environment variable.
