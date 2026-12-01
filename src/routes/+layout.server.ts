@@ -5,9 +5,12 @@ import { setStudyFlowCookie } from '$lib/server/study';
 /**
  * Sends signed-out visitors to /auth, unless `DISABLE_AUTH=true` is set.
  * Auth stays wired up either way; the flag only skips the redirect.
+ * Study entry links and admin routes always require auth.
  */
 export const load = ({ locals, url, cookies }) => {
-  const authRequired = env.DISABLE_AUTH !== 'true';
+  const studyEntryLink = url.pathname === '/study/start' && url.searchParams.has('study');
+  const adminRoute = url.pathname === '/admin' || url.pathname.startsWith('/admin/');
+  const authRequired = env.DISABLE_AUTH !== 'true' || studyEntryLink || adminRoute;
   // STUDY HOOK
   if (locals.user) {
     const directStudyMarker = url.pathname === '/' && url.searchParams.has('study');
