@@ -4,3 +4,4 @@ export { default as VersionControlToolbar } from './VersionControlToolbar.svelte
 export { default as CanvasToolbar } from './CanvasToolbar.svelte';
 export { default as ZoomToolbar } from './ZoomToolbar.svelte';
 export { default as CanvasView } from './CanvasView.svelte';
+export { default as UserMenu } from './UserMenu.svelte';

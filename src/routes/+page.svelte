@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { CodeEditor, ChatBox, VersionControlToolbar, CanvasView } from '$lib/components';
+  import {
+    CodeEditor,
+    ChatBox,
+    VersionControlToolbar,
+    CanvasView,
+    UserMenu
+  } from '$lib/components';
   import { code as codeStore } from '$lib/stores/code';
   import { get } from 'svelte/store';
   import { observations as observationsStore } from '$lib/stores/observations';
@@ -371,7 +377,7 @@
     <div class="box">
       <h1 class="title">You completed the study</h1>
       <p class="mb-4">Thank you for participating.</p>
-<!--      <a class="button is-primary" href={resolve('/')}>Go to regular app</a>-->
+      <!--      <a class="button is-primary" href={resolve('/')}>Go to regular app</a>-->
     </div>
   </main>
 {/if}
@@ -462,7 +468,9 @@
           style="display:flex; flex-direction:column; padding-left:0.5rem;"
         >
           <!-- VersionControlToolbar -->
-          <div style="flex:0 0 auto; height: 3rem;">
+          <div
+            style="flex:0 0 auto; height: 3rem; display:flex; align-items:center; justify-content:end; gap:0.5rem;"
+          >
             <VersionControlToolbar
               on:applyChanges={handleApplyChanges}
               on:rollbackChanges={handleRollbackChanges}
@@ -471,6 +479,9 @@
               {applying}
               {hasDataset}
             />
+            {#if page.data.user?.email}
+              <UserMenu email={page.data.user.email} canSignOut={!studyMode} />
+            {/if}
           </div>
 
           <!-- Canvas / visualization area -->

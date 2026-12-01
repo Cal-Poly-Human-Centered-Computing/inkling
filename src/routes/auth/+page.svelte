@@ -7,6 +7,8 @@
   let submittedEmail = '';
   let loading = false;
   let errorMessage = page.url.searchParams.get('error') ?? '';
+  /** Supabase's reason for a failed link (e.g. `otp_expired`), read from the URL hash. */
+  let errorDetail = '';
   let sent = false;
   const redirectTarget = page.url.searchParams.get('redirect')?.startsWith('/')
     ? page.url.searchParams.get('redirect')
@@ -17,6 +19,15 @@
   const studyId = page.url.searchParams.get('study') ?? redirectUrl.searchParams.get('study');
 
   onMount(() => {
+    // Supabase puts its error in the hash.
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    const errorCode = hashParams.get('error_code');
+    if (errorMessage && errorCode) {
+      const description = hashParams.get('error_description');
+      errorDetail = description ? `${errorCode}: ${description}` : errorCode;
+      console.error('Sign-in link failed:', errorDetail);
+    }
+
     if (page.data.user) {
       // STUDY HOOK
       if (studyMode) {
@@ -106,6 +117,9 @@
         {/if}
         {#if errorMessage}
           <p class="help is-danger mt-4">{errorMessage}</p>
+          {#if errorDetail}
+            <p class="help has-text-grey">({errorDetail})</p>
+          {/if}
         {/if}
       </div>
     </div>
