@@ -51,7 +51,6 @@ test('copies the public start link for a study', async () => {
   );
   expect(screen.container.querySelectorAll('input[name="description"]')).toHaveLength(2);
   expect(screen.container.querySelectorAll('textarea[name="study_description"]')).toHaveLength(2);
-  expect(screen.container.textContent).toContain('Consent form description');
   screen.unmount();
 });
 

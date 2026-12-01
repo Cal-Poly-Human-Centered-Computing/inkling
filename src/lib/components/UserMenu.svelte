@@ -4,7 +4,6 @@
   import { faCaretDown } from '@fortawesome/free-solid-svg-icons/faCaretDown';
   import { faRightFromBracket } from '@fortawesome/free-solid-svg-icons/faRightFromBracket';
   import { invalidateAll } from '$app/navigation';
-  import { supabase } from '$lib/supabase/client';
 
   /** Email of the signed-in user, shown in the menu. */
   export let email: string;
@@ -21,6 +20,9 @@
    */
   async function signOut() {
     signingOut = true;
+    // Loaded here rather than at the top: the client reads SvelteKit's env when imported, which breaks
+    // anything that imports this component outside the running app (e.g. the page and canvas tests)
+    const { supabase } = await import('$lib/supabase/client');
     const { error } = await supabase.auth.signOut();
     signingOut = false;
     if (error) {

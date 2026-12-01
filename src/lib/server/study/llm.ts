@@ -76,7 +76,9 @@ export function createStudyCallObserver() {
     try {
       const event = getRequestEvent();
       const user = event.locals.user;
-      if (!user || event.cookies.get('study-flow') !== '1') return;
+      // No study-flow cookie check: enrolled participants who return straight to /study never get
+      // one. The ?study= param (only sent in study mode) and the participant lookup are enough.
+      if (!user) return;
       const studyId = new URL(event.request.url).searchParams.get('study');
       if (!isUuid(studyId)) return;
       const task = (async () => {
