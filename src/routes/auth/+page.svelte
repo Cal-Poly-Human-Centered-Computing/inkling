@@ -11,10 +11,21 @@
   const redirectTarget = page.url.searchParams.get('redirect')?.startsWith('/')
     ? page.url.searchParams.get('redirect')
     : '/';
+  const redirectUrl = new URL(redirectTarget ?? '/', page.url.origin);
+  // STUDY HOOK
+  const studyMode = page.url.searchParams.has('study') || redirectUrl.searchParams.has('study');
+  const studyId = page.url.searchParams.get('study') ?? redirectUrl.searchParams.get('study');
 
   onMount(() => {
     if (page.data.user) {
-      window.location.replace('/');
+      // STUDY HOOK
+      if (studyMode) {
+        const target = new URL('/study/start', window.location.origin);
+        if (studyId !== null) target.searchParams.set('study', studyId);
+        window.location.replace(`${target.pathname}${target.search}`);
+      } else {
+        window.location.replace('/');
+      }
     }
   });
 
@@ -25,7 +36,10 @@
     const { error } = await supabase.auth.signInWithOtp({
       email: email.trim(),
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirectTarget ?? '/')}`
+        // STUDY HOOK
+        emailRedirectTo: studyMode
+          ? `${window.location.origin}/auth/study-callback?next=%2Fstudy%2Fstart${studyId !== null ? `&study=${encodeURIComponent(studyId)}` : ''}`
+          : `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirectTarget ?? '/')}`
       }
     });
 
@@ -41,18 +55,21 @@
 </script>
 
 <svelte:head>
-  <title>Sign in - Sketch to Vis</title>
+  <title>Sign in - Inkling</title>
 </svelte:head>
 
 <main class="hero is-fullheight">
   <div class="hero-body">
     <div class="container" style="max-width: 28rem;">
       <div class="box">
-        <h1 class="title">Sign in to Sketch to Vis</h1>
+        <h1 class="title">Sign in to Inkling</h1>
         {#if sent}
           <p class="mb-4">
             We sent a link to <strong>{submittedEmail}</strong>. Check your inbox to continue.
           </p>
+          {#if studyMode}
+            <p class="mb-4">Open the link in the email in this same browser.</p>
+          {/if}
           <button
             class="button is-light is-fullwidth"
             type="button"

@@ -22,15 +22,22 @@
   let toolbarEl: HTMLDivElement | null = null;
   let fabricNavigation: FabricNavigationController | null = null;
   let colorPickerOpen = false;
+  export let canSketch: boolean = true;
 
   export let applying: boolean = false;
+  export let onStudyStroke: ((type: 'add' | 'delete', stroke: unknown) => void) | undefined =
+    undefined;
+  export let onStudyTextbox: ((textbox: unknown) => void) | undefined = undefined;
+  export let onStudyHistory:
+    ((type: 'undo' | 'redo', targetSeq: number | null) => void) | undefined = undefined;
+  export let onStudyTool: ((tool: string) => void) | undefined = undefined;
 
   // brush settings
   let brushColor: string;
   let brushWidth: number;
 
   // selected tool state
-  let selectedTool: 'pen' | 'textbox' | 'selector' | 'hand' = 'pen';
+  let selectedTool: 'pen' | 'textbox' | 'selector' | 'hand' | null = 'pen';
   /** True while space is held to pan; the hand tool is shown and used without changing `selectedTool`. */
   let spaceHand = false;
   let zoom = 1;
@@ -61,6 +68,7 @@
   export let historyIndex = -1;
 
   function handleSelectTool(e: CustomEvent) {
+    if (!canSketch) return;
     selectedTool = e.detail;
     updateToolMode();
     fabricNavigation?.setHandMode(selectedTool === 'hand');
@@ -88,6 +96,8 @@
 
   function deleteSelectedObject() {
     fabricCanvas.getActiveObjects().forEach((object: any) => {
+      // STUDY HOOK
+      onStudyStroke?.('delete', object.toObject?.() ?? object);
       fabricCanvas.remove(object);
     });
     fabricCanvas.discardActiveObject();
@@ -339,6 +349,14 @@
     return snap;
   }
 
+  export function getStudyState() {
+    try {
+      return JSON.parse(serializeCanvas());
+    } catch {
+      return { objects: [] };
+    }
+  }
+
   /** Adds the current marks to the undo history, and saves them so they survive leaving the page. */
   function snapshot() {
     const snap = serializeCanvas();
@@ -352,12 +370,16 @@
   export function undo() {
     if (historyIndex <= 0) return;
     historyIndex--;
+    // STUDY HOOK
+    onStudyHistory?.('undo', historyIndex);
     restore(currentHistoryStack[historyIndex]);
   }
 
   export function redo() {
     if (historyIndex >= currentHistoryStack.length - 1) return;
     historyIndex++;
+    // STUDY HOOK
+    onStudyHistory?.('redo', historyIndex);
     restore(currentHistoryStack[historyIndex]);
   }
 
@@ -473,6 +495,7 @@
     // attach a stable id so we can sync later
     (itext as any).__customId = id;
     fabricCanvas.add(itext);
+    onStudyTextbox?.(itext.toObject?.() ?? itext);
     fabricCanvas.setActiveObject(itext);
     try {
       itext.enterEditing();
@@ -524,9 +547,10 @@
 
   onMount(async () => {
     if (!fabricCanvasEl) return;
+    if (!canSketch) selectedTool = null;
     // create Fabric canvas
     fabricCanvas = new Canvas(fabricCanvasEl, {
-      isDrawingMode: true,
+      isDrawingMode: canSketch,
       selection: false,
       backgroundColor: $isDark ? DARK_BG : LIGHT_BG,
       preserveObjectStacking: true
@@ -576,7 +600,11 @@
 
     // snapshot whenever something is added or changed
     fabricCanvas.on('object:modified', snapshot);
-    fabricCanvas.on('path:created', snapshot);
+    fabricCanvas.on('path:created', (event: any) => {
+      // STUDY HOOK
+      onStudyStroke?.('add', event.path?.toObject?.() ?? event.path ?? null);
+      snapshot();
+    });
     // typed text is only snapshotted when editing ends; save it as it's typed, so leaving the page or reloading
     // mid-edit keeps it (without adding an undo step per keystroke)
     fabricCanvas.on('text:changed', () => saveCanvas(serializeCanvas()));
@@ -807,24 +835,27 @@
 </script>
 
 <div class="canvas-container" bind:this={boxEl}>
-  <div
-    bind:this={toolbarEl}
-    style="position:absolute; left:0; right:0; top:0; display:flex; justify-content:center; pointer-events:auto; width: 100%; padding: 10px 10px 0 10px; z-index:10000;"
-  >
-    <CanvasToolbar
-      selected={spaceHand ? 'hand' : selectedTool}
-      bind:brushColor
-      bind:brushWidth
-      enableDelete={objectSelected}
-      on:selectTool={handleSelectTool}
-      on:delete={deleteSelectedObject}
-      on:colorPickerOpen={handleColorPickerOpen}
-      on:undo={undo}
-      on:redo={redo}
-      disableUndo={historyIndex == 0}
-      disableRedo={currentHistoryStack.length <= historyIndex + 1}
-    />
-  </div>
+  {#if canSketch}
+    <div
+            bind:this={toolbarEl}
+            style="position:absolute; left:0; right:0; top:0; display:flex; justify-content:center; pointer-events:auto; width: 100%; padding: 10px 10px 0 10px; z-index:10000;"
+    >
+
+      <CanvasToolbar
+              selected={spaceHand ? 'hand' : selectedTool ?? 'pen'}
+              bind:brushColor
+              bind:brushWidth
+              enableDelete={objectSelected}
+              on:selectTool={handleSelectTool}
+              on:delete={deleteSelectedObject}
+              on:colorPickerOpen={handleColorPickerOpen}
+              on:undo={undo}
+              on:redo={redo}
+              disableUndo={historyIndex == 0}
+              disableRedo={currentHistoryStack.length <= historyIndex + 1}
+      />
+    </div>
+  {/if}
 
   <div class="zoom-toolbar-container">
     <ZoomToolbar {zoom} on:zoom={handleZoom} />

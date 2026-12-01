@@ -1,10 +1,14 @@
 <script lang="ts">
   import Fa from 'svelte-fa';
   import { faDatabase } from '@fortawesome/free-solid-svg-icons';
+  import { faArrowRight } from '@fortawesome/free-solid-svg-icons/faArrowRight';
+  import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
   import { loadDatasetFromFile, loadDatasetFromUrl } from '$lib/utils/datasetLoader';
   import { datasetDisplayName, readCurrentDataset, setDataset } from '$lib/utils/datasetStore';
+  import TaskInstructionsModal from './TaskInstructionsModal.svelte';
   import { resolve } from '$app/paths';
   import { createEventDispatcher, onDestroy, onMount } from 'svelte';
+  import type { StudyTask } from '$lib/study/config';
 
   const dispatch = createEventDispatcher();
 
@@ -39,6 +43,19 @@
 
   // editor state
   export let applying: boolean = false;
+  export let studyMode: boolean = false;
+  export let taskCount: number = 0;
+  export let currentTask: StudyTask | null = null;
+  export let taskTransitioning: boolean = false;
+  export let openTaskInstructions: boolean = false;
+  export let onNext: () => void = () => {};
+
+  let showTaskInstructions = openTaskInstructions;
+  $: taskHasDataset = !!(currentTask?.dataset_url || currentTask?.dataset_text);
+
+  function closeTaskInstructions() {
+    showTaskInstructions = false;
+  }
 
   function onDatasetFileChange(e: Event) {
     const input = e.target as HTMLInputElement;
@@ -116,29 +133,61 @@
 </script>
 
 <div class="dataset-controls">
-  {#if current}
-    {#if applying}
-      <span class="dataset-link has-text-grey">Peek at {datasetDisplayName(current.meta)}</span>
-    {:else}
-      <a
-        class="dataset-link"
-        href={resolve('/dataset/[id]', { id: current.id })}
-        title="Preview {current.meta.url ?? datasetDisplayName(current.meta)}"
-        >Peek at {datasetDisplayName(current.meta)}</a
-      >
+  <div class="dataset-actions">
+    {#if current}
+      {#if applying}
+        <span class="dataset-link has-text-grey">Peek at {datasetDisplayName(current.meta)}</span>
+      {:else}
+        <a
+          class="dataset-link"
+          href={resolve('/dataset/[id]', { id: current.id })}
+          title="Preview {current.meta.url ?? datasetDisplayName(current.meta)}"
+          >Peek at {datasetDisplayName(current.meta)}</a
+        >
+      {/if}
+      or
     {/if}
-    or
+    <button
+      class="button accent-button"
+      aria-label="Attach dataset"
+      title={taskHasDataset
+        ? 'This task provides its own dataset'
+        : current
+          ? 'Attach a different dataset'
+          : 'Attach a dataset'}
+      on:click={openDatasetModal}
+      disabled={applying || (studyMode && taskHasDataset)}
+    >
+      <Fa icon={faDatabase} />&nbsp;{current ? 'Attach a different dataset' : 'Attach a dataset'}
+    </button>
+  </div>
+
+  {#if studyMode && currentTask}
+    <div class="study-actions">
+      <button
+        class="button"
+        aria-label="Current task instructions"
+        title="Current task instructions"
+        on:click={() => (showTaskInstructions = true)}
+      >
+        <Fa icon={faCircleInfo} />&nbsp;Task {currentTask.position}
+      </button>
+      <button
+        class="button next-button"
+        aria-label="Next"
+        title={currentTask.position === taskCount ? 'Finish' : 'Next'}
+        on:click={onNext}
+        disabled={applying || taskTransitioning}
+      >
+        {currentTask.position === taskCount ? 'Finish' : 'Next'}&nbsp;<Fa icon={faArrowRight} />
+      </button>
+    </div>
   {/if}
-  <button
-    class="button accent-button"
-    aria-label="Attach dataset"
-    title={current ? 'Attach a different dataset' : 'Attach a dataset'}
-    on:click={openDatasetModal}
-    disabled={applying}
-  >
-    <Fa icon={faDatabase} />&nbsp;{current ? 'Attach a different dataset' : 'Attach a dataset'}
-  </button>
 </div>
+
+{#if showTaskInstructions && currentTask}
+  <TaskInstructionsModal {taskCount} {currentTask} on:close={closeTaskInstructions} />
+{/if}
 
 <!-- Dataset modal -->
 {#if showDatasetModal}
@@ -262,6 +311,21 @@
     display: flex;
     align-items: center;
     gap: 0.75rem;
+    width: 100%;
+  }
+  .dataset-actions,
+  .study-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .study-actions {
+    margin-left: auto;
+  }
+
+  .next-button {
+    background-color: var(--color-dusty-olive);
+    color: white;
   }
 
   /* underlined so it reads as a link; long names are cut short, with the full name or URL in the title */

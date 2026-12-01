@@ -5,12 +5,58 @@
   import { observations as observationsStore } from '$lib/stores/observations';
   import { getColumnSchema, readCurrentDataset } from '$lib/utils/datasetStore';
   import DatasetToolbar from '$lib/components/DatasetToolbar.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy, tick } from 'svelte';
+  import { page } from '$app/state';
+  import { resolve } from '$app/paths';
+  // STUDY HOOK
+  import { type Modality, type StudyTask, type StudyTaskSummary } from '$lib/study/config';
+  import { createStudyTelemetry } from '$lib/study/telemetry';
+  import { createStudyTaskRunner, type StudyTaskParticipant } from '$lib/study/taskRunner';
+  import { loadStudyTaskDataset } from '$lib/study/taskDataset';
+  import { createStudyHooks } from '$lib/study/hooks';
+
+  // STUDY HOOK
+  const studyParticipant = (
+    page.data as {
+      participant?: StudyTaskParticipant;
+      tasks?: StudyTaskSummary[];
+      resumeTaskId?: string | null;
+      studyComplete?: boolean;
+    }
+  ).participant;
+  const studyTasks = (page.data as { tasks?: StudyTaskSummary[] }).tasks ?? [];
+  const resumeTaskId = (page.data as { resumeTaskId?: string | null }).resumeTaskId;
+  let studyComplete = (page.data as { studyComplete?: boolean }).studyComplete ?? false;
+  let openTaskInstructions = !resumeTaskId;
+
+  const telemetry = studyParticipant ? createStudyTelemetry(studyParticipant.study_id) : null;
+  let currentTask: StudyTask | null = null;
+  let taskKey = 0;
+  let taskStarted = false;
+  let taskTransitioning = false;
+  let taskTransitionError: string | null = null;
+  let studyMode = !!studyParticipant;
+  let modalities: Modality[] = ['code', 'sketch', 'nl'];
+  let canSketch = studyMode ? modalities.includes('sketch') : true;
+  let canNl = studyMode ? modalities.includes('nl') : true;
 
   /** Apply needs a dataset, since the model is given its column names. */
   let hasDataset = false;
   // localStorage is only in the browser, so read after mount
-  onMount(() => (hasDataset = readCurrentDataset() !== null));
+  onMount(async () => {
+    hasDataset = readCurrentDataset() !== null;
+    if (studyTask && !studyComplete) {
+      try {
+        await tick();
+        if (resumeTaskId) await studyTask.resume();
+        else await studyTask.begin();
+      } catch (err) {
+        console.error('Failed to load study task:', err);
+        taskTransitionError = err instanceof Error ? err.message : String(err);
+      }
+    }
+  });
+  onDestroy(() => studyHooks?.dispose());
 
   let uploadedFile: File | null = null;
   let canvasViewRef: any = null;
@@ -22,6 +68,81 @@
   let historyIndex = -1;
 
   let message = '';
+
+  function resetStudyState() {
+    try {
+      localStorage.removeItem('app:editor:spec');
+      localStorage.removeItem('app:editor:canvas');
+    } catch {
+      // Study reset is best-effort.
+    }
+    codeStore.set('');
+    observationsStore.set(null);
+    historyStacks = [];
+    historyIndex = -1;
+  }
+
+  function studyState() {
+    return {
+      code: get(codeStore),
+      canvas: canvasViewRef?.getStudyState?.() ?? { objects: [] }
+    };
+  }
+
+  const studyHooks =
+    studyParticipant && telemetry
+      ? createStudyHooks({
+          telemetry,
+          getTaskId: () => currentTask?.id ?? null
+        })
+      : null;
+
+  const studyTask =
+    studyParticipant && telemetry
+      ? createStudyTaskRunner({
+          participant: studyParticipant,
+          tasks: studyTasks,
+          telemetry,
+          getState: studyState,
+          loadTaskDataset: async (task) => {
+            await loadStudyTaskDataset(task);
+            hasDataset = readCurrentDataset() !== null;
+          },
+          waitForInitialContents: async () => {
+            await tick();
+            await codeEditorRef?.waitUntilInitialContents();
+          },
+          resetState: resetStudyState,
+          resumeTaskId,
+          completed: studyComplete,
+          onStateChange: (state) => {
+            currentTask = state.currentTask;
+            taskKey = state.taskKey;
+            taskStarted = state.taskStarted;
+            modalities = state.modalities;
+            canSketch = state.canSketch;
+            canNl = state.canNl;
+            studyComplete = state.completed;
+          }
+        })
+      : null;
+
+  const taskCount = studyTask?.taskCount ?? 0;
+
+  async function handleNextTask() {
+    if (!studyTask || taskTransitioning) return;
+    taskTransitioning = true;
+    openTaskInstructions = true;
+    taskTransitionError = null;
+    try {
+      await studyTask.finish();
+    } catch (err) {
+      console.error('Failed to transition to the next study task:', err);
+      taskTransitionError = err instanceof Error ? err.message : String(err);
+    } finally {
+      taskTransitioning = false;
+    }
+  }
 
   function textInputIsActive() {
     return message.trim().length > 0;
@@ -78,6 +199,7 @@
 
     // Read the chat text before any await: the chat box clears itself right after dispatching Enter
     const chatMessage = message.trim() || null;
+    const llmCallId = studyMode && typeof crypto !== 'undefined' ? crypto.randomUUID() : null;
 
     try {
       // Export the canvas only if something has been drawn on it
@@ -119,16 +241,28 @@
         return;
       }
 
+      const currentSpec = get(codeStore);
       const bodyPayload = {
         image: dataUrl,
         chatMessage,
-        currentSpec: get(codeStore),
+        currentSpec,
         columns: getColumnSchema(),
         renderedVis: canvasViewRef.renderedVisPresent()
       };
-      const resp = await fetch('/api/apply-changes', {
+      // STUDY HOOK
+      const applyUrl = new URL('/api/apply-changes', window.location.origin);
+      if (studyMode && studyParticipant) {
+        applyUrl.searchParams.set('study', studyParticipant.study_id);
+      }
+      if (studyMode) {
+        studyHooks?.applyChanges(currentSpec, chatMessage, dataUrl);
+      }
+      const resp = await fetch(applyUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers:
+          studyMode && currentTask
+            ? { 'Content-Type': 'application/json', 'X-Study-Task-Id': currentTask.id }
+            : { 'Content-Type': 'application/json' },
         body: JSON.stringify(bodyPayload)
       });
 
@@ -152,6 +286,9 @@
         console.warn('Returned spec has errors:', jsonResp.errors);
       }
       message = '';
+      if (studyMode) {
+        studyHooks?.llmApplied(resultText, llmCallId);
+      }
 
       //       const resultText = `{
       //   "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
@@ -224,55 +361,149 @@
     showRollbackConfirmationModal = false;
     codeEditorRef.rollbackChanges();
     canvasViewRef.rollbackChanges();
+    if (studyMode) {
+    }
   }
 </script>
 
-<div
-  class="container is-fluid"
-  style="height:100vh; padding:1rem; background-color: var(--color-bg)"
->
-  <div class="columns" style="height:100%;">
-    <div class="column is-half" style="display:flex; flex-direction:column; padding-right:0.5rem;">
-      <div style="flex: 0 0 auto; height: 3rem;">
-        <DatasetToolbar {applying} on:datasetAttached={handleDatasetAttached}></DatasetToolbar>
-      </div>
+{#if studyMode && studyComplete}
+  <main class="study-complete">
+    <div class="box">
+      <h1 class="title">You completed the study</h1>
+      <p class="mb-4">Thank you for participating.</p>
+<!--      <a class="button is-primary" href={resolve('/')}>Go to regular app</a>-->
+    </div>
+  </main>
+{/if}
 
-      <!-- Code editor area -->
-      <div style="flex:1 1 auto; min-height:0;">
-        <CodeEditor bind:this={codeEditorRef} on:upload={handleUpload} />
-      </div>
+{#if studyMode && !studyComplete && studyTasks.length > 0 && (taskTransitioning || !taskStarted)}
+  <main class="study-loading">
+    <div class="box">
+      {#if taskTransitionError}
+        <h1 class="title">Unable to load task</h1>
+        <p role="alert">{taskTransitionError}</p>
+        <button class="button accent-button mt-4" on:click={() => window.location.reload()}>
+          Reload page
+        </button>
+      {:else}
+        <div class="loading-spinner" aria-hidden="true"></div>
+        <p role="status" aria-live="polite">
+          {taskTransitioning ? 'Loading next task…' : 'Loading task…'}
+        </p>
+      {/if}
+    </div>
+  </main>
+{/if}
 
-      <!-- Chatbox pinned to bottom -->
-      <div style="flex:0 0 auto; margin-top:0.5rem;">
-        <ChatBox
-          bind:message
-          sending={applying}
-          canSend={hasDataset}
-          on:send={handleApplyChanges}
-        />
+{#if taskTransitionError && taskStarted}
+  <div class="notification is-danger task-error" role="alert">{taskTransitionError}</div>
+{/if}
+
+<!-- STUDY HOOK -->
+{#if studyMode && studyTasks.length === 0}
+  <main class="study-complete">
+    <div class="box">
+      <h1 class="title">No tasks are available</h1>
+      <p>Please contact the study team for assistance.</p>
+    </div>
+  </main>
+{/if}
+
+<!-- STUDY HOOK -->
+{#if !studyComplete && (!studyMode || (studyTasks.length > 0 && taskStarted && !taskTransitioning))}
+  {#key taskKey}
+    <div
+      class="container is-fluid"
+      style="height:100vh; padding:1rem; background-color: var(--color-bg)"
+    >
+      <div class="columns" style="height:100%;">
+        <div
+          class="column is-half"
+          style="display:flex; flex-direction:column; padding-right:0.5rem;"
+        >
+          <div style="flex: 0 0 auto; height: 3rem;">
+            <!-- STUDY HOOK -->
+            <DatasetToolbar
+              {applying}
+              {studyMode}
+              {taskCount}
+              {currentTask}
+              {taskTransitioning}
+              {openTaskInstructions}
+              onNext={handleNextTask}
+              on:datasetAttached={handleDatasetAttached}
+            ></DatasetToolbar>
+          </div>
+
+          <!-- Code editor area -->
+          <div style="flex:1 1 auto; min-height:0;">
+            <CodeEditor
+              bind:this={codeEditorRef}
+              on:upload={handleUpload}
+              onStudyCodeChange={studyMode ? studyHooks?.codeEdit : undefined}
+            />
+          </div>
+
+          <!-- Chatbox pinned to bottom -->
+          {#if canNl}
+            <div style="flex:0 0 auto; margin-top:0.5rem;">
+              <ChatBox
+                bind:message
+                sending={applying}
+                canSend={hasDataset}
+                on:send={handleApplyChanges}
+              />
+            </div>
+          {/if}
+        </div>
+
+        <div
+          class="column is-half"
+          style="display:flex; flex-direction:column; padding-left:0.5rem;"
+        >
+          <!-- VersionControlToolbar -->
+          <div style="flex:0 0 auto; height: 3rem;">
+            <VersionControlToolbar
+              on:applyChanges={handleApplyChanges}
+              on:rollbackChanges={handleRollbackChanges}
+              canApply={hasDataset && (textInputIsActive() || canvasIsActive())}
+              canRollback={historyStacks.length >= 1}
+              {applying}
+              {hasDataset}
+            />
+          </div>
+
+          <!-- Canvas / visualization area -->
+          <div style="flex:1 1 auto; min-height:0;">
+            <CanvasView
+              bind:this={canvasViewRef}
+              bind:historyIndex
+              bind:historyStacks
+              {applying}
+              bind:canSketch
+              onStudyStroke={studyMode
+                ? (type, stroke) => {
+                    studyHooks?.stroke(type, stroke);
+                  }
+                : undefined}
+              onStudyTextbox={studyMode
+                ? (textbox) => {
+                    studyHooks?.textbox(textbox);
+                  }
+                : undefined}
+              onStudyHistory={studyMode
+                ? (type, targetSeq) => {
+                    studyHooks?.history(type, targetSeq);
+                  }
+                : undefined}
+              onStudyTool={studyMode ? (tool) => studyHooks?.tool(tool) : undefined}
+            />
+          </div>
+        </div>
       </div>
     </div>
-
-    <div class="column is-half" style="display:flex; flex-direction:column; padding-left:0.5rem;">
-      <!-- VersionControlToolbar -->
-      <div style="flex:0 0 auto; height: 3rem;">
-        <VersionControlToolbar
-          on:applyChanges={handleApplyChanges}
-          on:rollbackChanges={handleRollbackChanges}
-          canApply={hasDataset && (textInputIsActive() || canvasIsActive())}
-          canRollback={historyStacks.length >= 1}
-          {applying}
-          {hasDataset}
-        />
-      </div>
-
-      <!-- Canvas / visualization area -->
-      <div style="flex:1 1 auto; min-height:0;">
-        <CanvasView bind:this={canvasViewRef} bind:historyIndex bind:historyStacks {applying} />
-      </div>
-    </div>
-  </div>
-</div>
+  {/key}
+{/if}
 
 <!--Rollback confirmation modal-->
 {#if showRollbackConfirmationModal}
@@ -303,6 +534,56 @@
   :global(html, body) {
     height: 100%;
   }
+
+  .study-complete {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    background: var(--color-bg);
+  }
+
+  .study-loading {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    background: var(--color-bg);
+  }
+
+  .study-loading .box {
+    text-align: center;
+  }
+
+  .loading-spinner {
+    width: 2rem;
+    height: 2rem;
+    margin: 0 auto 1rem;
+    border: 0.25rem solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: loading-spin 0.8s linear infinite;
+  }
+
+  .task-error {
+    position: fixed;
+    z-index: 100;
+    top: 1rem;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: min(36rem, calc(100vw - 2rem));
+  }
+
+  @keyframes loading-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .loading-spinner {
+      animation: none;
+    }
+  }
+
   :global(.column) {
     /* ensure columns take full height */
     min-height: 0;

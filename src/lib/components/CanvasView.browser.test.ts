@@ -31,12 +31,12 @@ afterEach(() => {
 });
 
 /** Mounts CanvasView in an 800×600 box; the canvas sizes itself from its container. */
-async function mountCanvasView() {
+async function mountCanvasView(onStudyTextbox?: (textbox: unknown) => void) {
   const box = document.createElement('div');
   // a grid stretches the mounted component to fill the box
   box.style.cssText = 'display: grid; width: 800px; height: 600px;';
   document.body.append(box);
-  return render(CanvasView, {}, { baseElement: box });
+  return render(CanvasView, { onStudyTextbox }, { baseElement: box });
 }
 
 test('with the textbox tool, a click while holding space adds no textbox', async () => {
@@ -122,6 +122,19 @@ test.each([
   await drawingCanvas(screen).click({ position: clickAt });
 
   expect(onlyObjectCovers(screen, clickAt)).toBe(true);
+});
+
+test('a textbox study hook fires on placement, not while typing', async () => {
+  const textboxes: unknown[] = [];
+  const screen = await mountCanvasView((textbox) => textboxes.push(textbox));
+  await screen.getByRole('button', { name: 'Textbox tool' }).click();
+  await drawingCanvas(screen).click({ position: { x: 300, y: 350 } });
+
+  expect(textboxes).toHaveLength(1);
+  expect(textboxes[0]).toMatchObject({ text: 'Text', left: 300, top: 350 });
+
+  await userEvent.keyboard('typed text');
+  expect(textboxes).toHaveLength(1);
 });
 
 test.each([

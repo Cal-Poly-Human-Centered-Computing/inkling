@@ -31,12 +31,23 @@ export type LLMConfig = {
   workspaceId?: string;
   // Called after every response; the eval harness uses this to record token usage
   onResponse?: (info: { model: string; usage: Anthropic.Usage; stopReason: string | null }) => void;
+  onCall?: (info: {
+    model: string;
+    system: string;
+    messages: Anthropic.MessageParam[];
+    response: Anthropic.Message | null;
+    usage: Anthropic.Usage | null;
+    latencyMs: number;
+    error: string | null;
+  }) => void | Promise<void>;
 };
 
 export type LLM = {
   structured<T>(req: PromptRequest, schema: z.ZodType<T>): Promise<T>;
   conversation(system: string): Conversation;
 };
+
+type ParsedMessage = Anthropic.Message & { parsed_output?: unknown };
 
 const MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;
 type MediaType = (typeof MEDIA_TYPES)[number];
@@ -107,17 +118,40 @@ export function createLLM(config: LLMConfig): LLM {
     effort: Effort | undefined,
     schema: z.ZodType<T>
   ) {
-    const res = await client.messages.parse({
-      ...baseParams(system, messages),
-      output_config: { effort: effort ?? 'high', format: zodOutputFormat(schema) }
-    });
-    report(res);
-    checkStopReason(res);
+    const startedAt = Date.now();
+    let res: ParsedMessage | null = null;
+    let callError: string | null = null;
+    try {
+      res = await client.messages.parse({
+        ...baseParams(system, messages),
+        output_config: { effort: effort ?? 'high', format: zodOutputFormat(schema) }
+      });
+      report(res);
+      checkStopReason(res);
 
-    if (res.parsed_output == null) {
-      throw new Error('Claude response did not match the expected schema');
+      if (res.parsed_output == null) {
+        throw new Error('Claude response did not match the expected schema');
+      }
+      return { res, parsed: res.parsed_output as T };
+    } catch (error) {
+      callError = error instanceof Error ? error.message : String(error);
+      throw error;
+    } finally {
+      try {
+        // STUDY HOOK
+        await config.onCall?.({
+          model: res?.model ?? config.model,
+          system,
+          messages,
+          response: callError ? null : res,
+          usage: res?.usage ?? null,
+          latencyMs: Date.now() - startedAt,
+          error: callError
+        });
+      } catch {
+        // Observers are best-effort and must not affect the model request.
+      }
     }
-    return { res, parsed: res.parsed_output as T };
   }
 
   return {
