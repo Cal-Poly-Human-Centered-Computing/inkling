@@ -252,6 +252,11 @@ export function readDataset(id: string): PersistedDataset | null {
   return dataset === undefined ? null : readJson(metaKey(id));
 }
 
+/** The stored rows of a dataset without a URL, by id; null for URL datasets (they keep no rows) or an unknown id. */
+export function readRows(id: string): Record<string, any>[] | null {
+  return readJson<Record<string, any>[]>(rowsKey(id));
+}
+
 /** The column summary computed when the dataset was stored, for the preview page; null for an unknown id. */
 export function getSummary(id: string): DatasetSummary | null {
   return readJson<DatasetSummary>(summaryKey(id));
@@ -266,4 +271,5 @@ export function getSummary(id: string): DatasetSummary | null {
 // - readCurrentDataset()
 // - datasetDisplayName(meta)
 // - readDataset(id)
+// - readRows(id)
 // - getSummary(id)

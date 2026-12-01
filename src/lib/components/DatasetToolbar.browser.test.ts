@@ -4,7 +4,6 @@ import DatasetToolbar from './DatasetToolbar.svelte';
 
 const toolbarProps = {
   studyMode: true,
-  taskCount: 1,
   currentTask: {
     id: '00000000-0000-4000-8000-000000000001',
     study_id: '00000000-0000-4000-8000-000000000002',
@@ -20,27 +19,6 @@ const toolbarProps = {
     updated_at: ''
   }
 };
-
-test('opens task instructions when explicitly starting a new task', async () => {
-  const screen = await render(DatasetToolbar, {
-    ...toolbarProps,
-    openTaskInstructions: true
-  });
-  expect(screen.container.querySelector('.modal[role="dialog"]')).not.toBeNull();
-  expect(screen.container.querySelector('.modal-card-title')?.textContent).toContain(
-    'Task 1 of 1: Explore the data'
-  );
-
-  screen.unmount();
-});
-
-test('does not open task instructions by default', async () => {
-  const screen = await render(DatasetToolbar, toolbarProps);
-
-  expect(screen.container.querySelector('.modal[role="dialog"]')).toBeNull();
-
-  screen.unmount();
-});
 
 test.each([
   ['URL', { dataset_url: 'https://example.com/data.csv' }],

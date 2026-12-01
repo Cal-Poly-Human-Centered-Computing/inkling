@@ -4,7 +4,8 @@
     ChatBox,
     VersionControlToolbar,
     CanvasView,
-    UserMenu
+    UserMenu,
+    StudyTaskControls
   } from '$lib/components';
   import { code as codeStore } from '$lib/stores/code';
   import { get } from 'svelte/store';
@@ -134,6 +135,13 @@
       : null;
 
   const taskCount = studyTask?.taskCount ?? 0;
+  /** Whether the "can't come back to this task" dialog is open; Finish only opens it. */
+  let confirmingNextTask = false;
+
+  /** Focuses Cancel when the confirmation opens, so pressing Enter doesn't move on by accident. */
+  function focusOnMount(node: HTMLElement) {
+    node.focus();
+  }
 
   async function handleNextTask() {
     if (!studyTask || taskTransitioning) return;
@@ -406,6 +414,56 @@
 {/if}
 
 <!-- STUDY HOOK -->
+{#if confirmingNextTask}
+  <div
+    class="modal is-active"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="confirm-next-title"
+    tabindex="-1"
+    on:keydown={(event) => {
+      if (event.key === 'Escape') confirmingNextTask = false;
+    }}
+  >
+    <div
+      class="modal-background"
+      role="presentation"
+      on:click={() => (confirmingNextTask = false)}
+    ></div>
+    <div class="modal-card">
+      <header class="modal-card-head">
+        <p class="modal-card-title" id="confirm-next-title">
+          {currentTask?.position === taskCount ? 'Finish the study?' : 'Go to the next task?'}
+        </p>
+      </header>
+      <section class="modal-card-body">
+        {#if currentTask?.position === taskCount}
+          This will finish the study, and you cannot return to this task once you continue.
+          Continue?
+        {:else}
+          This will take you to the next task, and you cannot return to this task once you proceed.
+          Continue?
+        {/if}
+      </section>
+      <footer class="modal-card-foot" style="justify-content: end; gap: 0.5rem;">
+        <button class="button" use:focusOnMount on:click={() => (confirmingNextTask = false)}>
+          Cancel
+        </button>
+        <button
+          class="button accent-button"
+          on:click={() => {
+            confirmingNextTask = false;
+            handleNextTask();
+          }}
+        >
+          Continue
+        </button>
+      </footer>
+    </div>
+  </div>
+{/if}
+
+<!-- STUDY HOOK -->
 {#if studyMode && studyTasks.length === 0}
   <main class="study-complete">
     <div class="box">
@@ -420,27 +478,50 @@
   {#key taskKey}
     <div
       class="container is-fluid"
-      style="height:100vh; padding:1rem; background-color: var(--color-bg)"
+      style="height:100vh; padding:1rem; background-color: var(--color-bg); display:flex; flex-direction:column;"
     >
-      <div class="columns" style="height:100%;">
+      <!-- One toolbar row for the whole page: dataset on the left, Rollback/Apply centred over
+           the editor/canvas split (they act on both), task controls and account on the right -->
+      <div class="page-toolbar">
+        <div class="page-toolbar-left">
+          <!-- STUDY HOOK -->
+          <DatasetToolbar
+            {applying}
+            {studyMode}
+            {currentTask}
+            on:datasetAttached={handleDatasetAttached}
+          ></DatasetToolbar>
+        </div>
+        <VersionControlToolbar
+          on:applyChanges={handleApplyChanges}
+          on:rollbackChanges={handleRollbackChanges}
+          canApply={hasDataset && (textInputIsActive() || canvasIsActive())}
+          canRollback={historyStacks.length >= 1}
+          {applying}
+          {hasDataset}
+        />
+        <div class="page-toolbar-right">
+          <!-- STUDY HOOK -->
+          {#if studyMode && currentTask}
+            <StudyTaskControls
+              {currentTask}
+              {taskCount}
+              {openTaskInstructions}
+              disabled={applying || taskTransitioning}
+              onFinish={() => (confirmingNextTask = true)}
+            />
+          {/if}
+          {#if page.data.user?.email}
+            <UserMenu email={page.data.user.email} canSignOut={!studyMode} />
+          {/if}
+        </div>
+      </div>
+
+      <div class="columns" style="flex:1 1 auto; min-height:0;">
         <div
           class="column is-half"
           style="display:flex; flex-direction:column; padding-right:0.5rem;"
         >
-          <div style="flex: 0 0 auto; height: 3rem;">
-            <!-- STUDY HOOK -->
-            <DatasetToolbar
-              {applying}
-              {studyMode}
-              {taskCount}
-              {currentTask}
-              {taskTransitioning}
-              {openTaskInstructions}
-              onNext={handleNextTask}
-              on:datasetAttached={handleDatasetAttached}
-            ></DatasetToolbar>
-          </div>
-
           <!-- Code editor area -->
           <div style="flex:1 1 auto; min-height:0;">
             <CodeEditor
@@ -467,23 +548,6 @@
           class="column is-half"
           style="display:flex; flex-direction:column; padding-left:0.5rem;"
         >
-          <!-- VersionControlToolbar -->
-          <div
-            style="flex:0 0 auto; height: 3rem; display:flex; align-items:center; justify-content:end; gap:0.5rem;"
-          >
-            <VersionControlToolbar
-              on:applyChanges={handleApplyChanges}
-              on:rollbackChanges={handleRollbackChanges}
-              canApply={hasDataset && (textInputIsActive() || canvasIsActive())}
-              canRollback={historyStacks.length >= 1}
-              {applying}
-              {hasDataset}
-            />
-            {#if page.data.user?.email}
-              <UserMenu email={page.data.user.email} canSignOut={!studyMode} />
-            {/if}
-          </div>
-
           <!-- Canvas / visualization area -->
           <div style="flex:1 1 auto; min-height:0;">
             <CanvasView
@@ -544,6 +608,27 @@
 <style>
   :global(html, body) {
     height: 100%;
+  }
+
+  /* Equal side tracks keep the middle (Rollback/Apply) centred on the page, however full the sides are */
+  .page-toolbar {
+    flex: 0 0 auto;
+    height: 3rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .page-toolbar-left {
+    min-width: 0;
+  }
+
+  .page-toolbar-right {
+    display: flex;
+    align-items: center;
+    justify-content: end;
+    gap: 0.75rem;
   }
 
   .study-complete {
