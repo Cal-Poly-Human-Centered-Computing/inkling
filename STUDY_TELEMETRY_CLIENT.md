@@ -51,7 +51,7 @@ a reload can resume. All network errors are caught.
 
 The event payloads include:
 
-- debounced `code_edit` changes with `source: user | llm`;
+- `code_edit` changes with `source: user | llm`, logged after a two-second pause;
 - added/deleted strokes;
 - `apply_changes` attempts with the current code and nullable trimmed chat
   message plus the exported canvas image when present, recorded before the

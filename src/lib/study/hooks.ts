@@ -28,7 +28,7 @@ export function createStudyHooks(options: {
           payload: { changes: edit.changes, source: edit.source, code: edit.code }
         });
       }
-    }, 500);
+    }, 2000);
   }
 
   function llmApplied(code: string, llmCallId: string | null) {
