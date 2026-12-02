@@ -5,7 +5,9 @@
 
   let email = '';
   let submittedEmail = '';
+  let code = '';
   let loading = false;
+  let verifying = false;
   let errorMessage = page.url.searchParams.get('error') ?? '';
   /** Supabase's reason for a failed link (e.g. `otp_expired`), read from the URL hash. */
   let errorDetail = '';
@@ -63,6 +65,36 @@
     submittedEmail = email.trim();
     sent = true;
   }
+
+  /**
+   * Signs in with the code from the email instead of the link, so a link that an
+   * email scanner already used, or one opened in another browser, doesn't block sign-in.
+   * Reloads this page afterwards: the root layout then sends a signed-in user to the
+   * study (setting the study-flow cookie) or on to `redirectTarget`.
+   */
+  async function verifyCode() {
+    errorMessage = '';
+    errorDetail = '';
+    verifying = true;
+
+    const { error } = await supabase.auth.verifyOtp({
+      email: submittedEmail,
+      token: code.trim(),
+      type: 'email'
+    });
+
+    if (error) {
+      verifying = false;
+      errorMessage = error.message;
+      return;
+    }
+
+    if (studyMode) {
+      window.location.reload();
+    } else {
+      window.location.replace(redirectTarget ?? '/');
+    }
+  }
 </script>
 
 <svelte:head>
@@ -76,21 +108,47 @@
         <h1 class="title">Sign in to Inkling</h1>
         {#if sent}
           <p class="mb-4">
-            We sent a link to <strong>{submittedEmail}</strong>. Check your inbox to continue.
+            We sent a sign-in code to <strong>{submittedEmail}</strong>. Enter it below.
           </p>
-          {#if studyMode}
-            <p class="mb-4">Open the link in the email in this same browser.</p>
-          {/if}
+          <form
+            class="mb-4"
+            onsubmit={(event) => {
+              event.preventDefault();
+              verifyCode();
+            }}
+          >
+            <div class="field">
+              <label class="label" for="code">Code</label>
+              <div class="control">
+                <input
+                  class="input"
+                  id="code"
+                  type="text"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  bind:value={code}
+                  required
+                />
+              </div>
+            </div>
+            <button
+              class="button is-primary is-fullwidth"
+              type="submit"
+              disabled={verifying || loading}
+            >
+              {verifying ? 'Checking...' : 'Sign in'}
+            </button>
+          </form>
           <button
             class="button is-light is-fullwidth"
             type="button"
             onclick={requestMagicLink}
-            disabled={loading}
+            disabled={loading || verifying}
           >
-            {loading ? 'Sending...' : 'Resend link'}
+            {loading ? 'Sending...' : 'Resend code'}
           </button>
         {:else}
-          <p class="mb-4">Enter your email and we&apos;ll send you a password-free sign-in link.</p>
+          <p class="mb-4">Enter your email and we&apos;ll send you a sign-in code.</p>
           <form
             onsubmit={(event) => {
               event.preventDefault();
@@ -111,7 +169,7 @@
               </div>
             </div>
             <button class="button is-primary is-fullwidth" type="submit" disabled={loading}>
-              {loading ? 'Sending...' : 'Email me a magic link'}
+              {loading ? 'Sending...' : 'Email me a code'}
             </button>
           </form>
         {/if}
