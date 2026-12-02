@@ -65,7 +65,7 @@ describe('study hooks', () => {
     expect(telemetry.logEvent).not.toHaveBeenCalled();
   });
 
-  it('logs the latest code edit after one second without further edits', () => {
+  it('logs the latest code edit after two seconds without further edits', () => {
     vi.useFakeTimers();
     const telemetry = { logEvent: vi.fn() };
     const taskId = '00000000-0000-4000-8000-000000000002';
@@ -77,7 +77,7 @@ describe('study hooks', () => {
     hooks.codeEdit([{ change: 1 }], 'user', '{"mark":"bar"}');
     vi.advanceTimersByTime(500);
     hooks.codeEdit([{ change: 2 }], 'user', '{"mark":"line"}');
-    vi.advanceTimersByTime(999);
+    vi.advanceTimersByTime(1999);
 
     expect(telemetry.logEvent).not.toHaveBeenCalled();
 
