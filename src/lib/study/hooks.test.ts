@@ -60,8 +60,32 @@ describe('study hooks', () => {
     });
 
     hooks.codeEdit([], 'llm', '{"mark":"bar"}');
-    vi.advanceTimersByTime(500);
+    vi.advanceTimersByTime(1000);
 
     expect(telemetry.logEvent).not.toHaveBeenCalled();
+  });
+
+  it('logs the latest code edit after two seconds without further edits', () => {
+    vi.useFakeTimers();
+    const telemetry = { logEvent: vi.fn() };
+    const taskId = '00000000-0000-4000-8000-000000000002';
+    const hooks = createStudyHooks({
+      telemetry,
+      getTaskId: () => taskId
+    });
+
+    hooks.codeEdit([{ change: 1 }], 'user', '{"mark":"bar"}');
+    vi.advanceTimersByTime(500);
+    hooks.codeEdit([{ change: 2 }], 'user', '{"mark":"line"}');
+    vi.advanceTimersByTime(1999);
+
+    expect(telemetry.logEvent).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+
+    expect(telemetry.logEvent).toHaveBeenCalledExactlyOnceWith(taskId, {
+      event_type: 'code_edit',
+      payload: { changes: [{ change: 2 }], source: 'user', code: '{"mark":"line"}' }
+    });
   });
 });
